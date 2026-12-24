@@ -1,0 +1,66 @@
+// Boot an actual DSH Web host against a new isolated profile. No user settings are copied.
+import { mkdirSync, mkdtempSync, cpSync, writeFileSync, readFileSync } from 'node:fs'
+import { resolve, join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+
+const cli = resolve(process.argv[2] || 'node_modules/@deepseek-ai/dsh/lib/bin.js')
+mkdirSync('.cache',{recursive:true})
+const home = mkdtempSync(resolve('.cache/smoke-'))
+const web = join(home,'profiles/web')
+const root=join(web,'node_modules/dsh-grill-openspec')
+mkdirSync(root,{recursive:true})
+const pkg=JSON.parse(readFileSync('package.json'))
+for(const file of ['package.json', ...pkg.files,'LICENSE']) {
+  if (file === 'docs' || file === 'contracts' || file === 'openspec') continue
+  cpSync(file,join(root,file),{recursive:true})
+}
+writeFileSync(join(web,'package.json'),JSON.stringify({
+  name:'dsh-profile-web',private:true,dependencies:{[pkg.name]:'file:./node_modules/'+pkg.name},
+  dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app',pkg.name]}}
+}))
+writeFileSync(join(web,'cordis.yml'),'[]\n')
+writeFileSync(join(web,'cordis.patch.yml'),'[]\n')
+const electron=process.argv[3]
+const child=spawn(electron || process.execPath,[...(electron ? ['--expose-internals'] : []),cli,'web','--no-open','--host','127.0.0.1','--port','0'],{
+  env:{...process.env,DSH_HOME:home,...(electron ? {ELECTRON_RUN_AS_NODE:'1'} : {})},stdio:['ignore','pipe','pipe'],windowsHide:true
+})
+const deadline=setTimeout(()=>child.kill(),60000)
+try {
+  let output=''
+  const url=await new Promise((ok,fail)=>{
+    child.on('exit',code=>fail(new Error('DSH exited '+code+' '+output.replace(/token=\S+/g,'[redacted]').slice(-700))))
+    for (const stream of [child.stdout,child.stderr]) stream.on('data',data=>{
+      output+=data
+      const match=output.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]+(?=\s)/)
+      if(match) ok(new URL(match[0]))
+    })
+  })
+  const first=await fetch(url,{redirect:'manual'})
+  const cookie=first.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
+  async function rpc(method,args) {
+    const endpoint='grillSpec/'+method
+    const res=await fetch(url.origin+'/api/'+endpoint,{
+      method:'POST',headers:{'content-type':'application/json',cookie},
+      body:JSON.stringify({type:'client-request',rpcId:'smoke',method:endpoint,payload:{args}})
+    })
+    const {result}=await res.json()
+    assert.equal(result.ok,true,JSON.stringify(result.error))
+    return result.value
+  }
+  assert.ok(Array.isArray((await rpc('catalog',{})).models))
+  const request={draft:'验证订单接口',stage:'verify',scope:'back',provider:'',model:''}
+  const answer=await rpc('optimize',{request})
+  assert.match(answer.text,/验证订单接口/)
+  assert.match(answer.text,/禁止修改/)
+  assert.equal((await rpc('optimize',{request:{...request,draft:''}})).error,'invalid')
+  console.log('DSH Web: catalog / optimize / invalid OK')
+} finally {
+  clearTimeout(deadline)
+  if(child.exitCode===null && child.signalCode===null) {
+    const done=once(child,'exit')
+    child.kill()
+    await done
+  }
+}

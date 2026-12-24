@@ -1,0 +1,51 @@
+{
+  "name": "dsh-grill-openspec",
+  "version": "1.0.0",
+  "description": "在 DSH 对话框优化开发提示词 · Grill with Docs × OpenSpec",
+  "license": "MIT",
+  "type": "module",
+  "repository": "github:CPdotgithub/dsh-grill-openspec",
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "openspec",
+    "grill-with-docs",
+    "prompt"
+  ],
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "prompt.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "docs",
+    "contracts",
+    "openspec",
+    "skills"
+  ],
+  "icon": "./icon.svg",
+  "engines": {
+    "dsh": ">=0.2.1-rc.3 <0.2.2 || >=0.3.0-rc.4 <0.4.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-model-selection"
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}

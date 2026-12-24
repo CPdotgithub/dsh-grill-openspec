@@ -1,0 +1,25 @@
+name: DSH compatibility
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: npm test
+      - run: npm pack --dry-run
+      - run: npm install --prefix .cache/runtime --ignore-scripts --no-fund --no-audit @deepseek-ai/dsh@0.3.0-rc.4
+      - run: node test/smoke.mjs .cache/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js
