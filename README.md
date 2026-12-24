@@ -2,7 +2,9 @@
 
 在 DeepSeek Harness（DSH）的聊天输入框下方点 **优化**，把一句开发需求整理成可编辑、可撤销的任务提示词。默认开启 **Auto**，结合当前草稿、近期对话和 OpenSpec 进度，匹配 [P01–P44 共 44 个模板](docs/templates.md)。支持手动切换、指定模型和本地模板。插件不会替你发送消息。
 
-[下载 v1.1.0](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.1.0) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
+[下载 v1.2.0](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.2.0) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
+
+**v1.2.0 推荐设置**　优先 Flash · 快速（关闭思考）· 标准长度。44 条短需求复测的中位耗时为 0.74 秒，P95 为 1.31 秒。查看[四档实测、评分规则和局限](docs/flash-benchmark.md)。
 
 ## 安装
 
@@ -22,15 +24,15 @@ https://github.com/CPdotgithub/dsh-grill-openspec
 
 > **Web 和 Desktop 要分别安装。** 两者使用不同的配置目录（profile）。只用桌面版就在桌面版安装一次。若浏览器连接的是远程 DSH，插件运行在远程主机上，GitHub 访问和本地文件路径都以该主机为准。
 
-### 固定安装 v1.1.0
+### 固定安装 v1.2.0
 
 仓库地址会在安装时解析默认分支。希望所有设备使用相同发布版本时，在同一个 **包名或地址** 输入框改填下面的安装包直链，后续步骤相同。两种地址任选其一。
 
 ```text
-https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz
+https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/dsh-grill-openspec-1.2.0.tgz
 ```
 
-[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/SHA256SUMS.txt)
+[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/dsh-grill-openspec-1.2.0.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/dsh-grill-openspec-1.2.0-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/SHA256SUMS.txt)
 
 ### 从本地文件安装
 
@@ -38,10 +40,10 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-g
 
 | 下载内容 | 操作 | 「包名或地址」填写示例 |
 | --- | --- | --- |
-| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.1.0.tgz` |
-| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.1.0.tgz` |
-| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.1.0` |
-| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.1.0` |
+| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.2.0.tgz` |
+| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.2.0.tgz` |
+| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.2.0` |
+| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.2.0` |
 
 - **macOS** 在访达中选中文件或目录，按 **⌥ Option + ⌘ Command + C** 复制路径。若浏览器自动解压了 .tgz，可改用源码 ZIP。
 - **Windows** 在资源管理器中右键选择「复制文件地址」或「复制为路径」，粘贴时去掉可能带上的外层双引号。
@@ -76,19 +78,35 @@ Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的
 
 参阅[从需求访谈到验收的示例](docs/examples.md)。
 
+## 速度与长度
+
+打开 **优化设置**，模型、思考深度和提示词长度只影响优化，主会话可以继续使用 Pro 或其他模型。
+
+1. **优化模型** 选「优先 Flash · 同一供应商」。首次安装默认使用此项。优先使用当前供应商列出的 deepseek-flash、deepseek-v4.1-flash 或 deepseek-v4-flash。如果没有，保持会话模型。升级后保留已经保存的选项，包括「跟随当前会话」和本地模式。要确保始终用 Flash，可从列表直接指定。
+2. **优化思考深度** 日常选「快速」。模型支持时关闭思考，否则优先低思考，再回退模型默认。自适应在输入超过 180 个 UTF-16 单元或命中分布式、多租户、数据迁移等复杂信号时优先选低思考。手动档位不可用会给出提示。使用本地模板时隐藏该选项。
+3. **提示词长度** 默认「标准」，简述目标、范围和验收。小修改可选「精简」，需要完整流程与交付清单可选「详细」。复杂需求仍需核对原文约束。检测到部分关键标识或限制缺失时会保留原句套用模板。
+4. **查看结果** 在回填后查看实际模型、思考模式和主机耗时。超时后可以选择本地模板或关闭保留原文，取消不会自动重试或回填。
+
+| 优化深度 | 适用情况 | 等待上限 |
+| --- | --- | --- |
+| 快速、关闭 | 常规开发需求、Bug 和提示词润色 | 6 秒 |
+| 自适应、低 | 复杂需求或有歧义的表达 | 12 秒 |
+| 高、最大 | 手动尝试更深入的分析 | 30 秒、45 秒 |
+| 模型默认 | 交给所选供应商决定 | 90 秒 |
+
 ## 模型与隐私
 
 - **跟随当前会话**使用该会话的供应商和模型。未选模型时打开优化设置。**固定模型**从 DSH 已启用的文本模型中选取，独立于聊天设置。自定义供应商、API 地址和凭据均在 DSH 中配置。模型失效时不自动切换。
 - **本地模板**由 DSH Host 套用固定指令，不调用模型。远程部署 Web 时，草稿会传至你连接的 DSH 主机。
 - Auto 可在优化设置中关闭「参考当前会话和 OpenSpec 进度」。默认只在主机分析当前会话最近至多 6 条有效消息、规划文件是否存在和任务勾选。模型模式向所选供应商发送草稿、编辑指令、模板候选及可能的进度计数，可能产生费用。插件不附加附件、历史或项目文件原文，不自行记录正文和密钥。草稿中的敏感内容请先移除。模型可能误解要求，发送前请检查。
-- 仅处理 1 至 12000 个 UTF-16 单元的普通文本。以斜杠开头、带引用芯片或含 Markdown 引用行的草稿会保留原貌。模型请求上限 90 秒。取消只能保证不再回填，供应商可能已经计费。
+- 仅处理 1 至 12000 个 UTF-16 单元的普通文本。以斜杠开头、带引用芯片或含 Markdown 引用行的草稿会保留原貌。模型请求按档位限时。取消只能保证不再回填，供应商可能已经计费。
 - 插件负责生成提示词。深入调研仓库、追问、编写文档和运行 OpenSpec 发生在你发送后，由 DSH 按权限执行。也可以在技能选择器中查找 `grill-openspec` 手动启动访谈。只有需要实际执行 OpenSpec 命令时才需安装相应 CLI。
 
 ## 升级与卸载
 
 **图形界面升级**。先在「插件 → 已安装」查看当前版本，保存要保留的草稿和模型选择。若 DSH 提示「该插件已安装」，在插件详情中卸载旧版，然后按[安装步骤](#安装)填入新版发布包直链或仓库地址。按提示重启，再做一次[首次验证](#首次验证)。如需回退，可从 [Releases](https://github.com/CPdotgithub/dsh-grill-openspec/releases) 找到旧版 .tgz 重新安装。
 
-**命令行升级**。用对应客户端的 `add` 命令指定新的 .tgz 路径。在同一客户端保留原本地存储的情况下，从 1.0.0 升级会沿用模型选择，首次将工作阶段和项目范围设为 Auto。
+**命令行升级**。用对应客户端的 `add` 命令指定新的 .tgz 路径。在同一客户端保留原本地存储的情况下，从 1.0.0 升级保留模型选择，从 1.1.0 升级也会沿用已保存的阶段、模板及范围。
 
 **卸载**。在对应客户端的「插件 → 已安装」中找到 `dsh-grill-openspec`，选择卸载并按提示重启。用命令行时将下文的 `add <路径>` 换成 `remove dsh-grill-openspec`。若两端都使用本地文件，等两端都卸载后再移走文件。
 
@@ -108,7 +126,7 @@ Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的
 
 ## 命令行安装
 
-适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.1.0 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
+适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.2.0 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/dsh-grill-openspec-1.2.0.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
 
 <details>
 <summary>macOS · Desktop 和 Web</summary>
@@ -117,14 +135,14 @@ Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的
 
 ```sh
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.1.0.tgz"
+"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.2.0.tgz"
 "$DSH" plugin --profile desktop list dsh-grill-openspec
 ```
 
 **Web** 在运行 Web 服务的主机上使用支持 Web 的 DSH CLI 和 pnpm。
 
 ```sh
-dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.1.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.2.0.tgz"
 dsh plugin --profile web list dsh-grill-openspec
 ```
 
@@ -142,20 +160,20 @@ if (!(Test-Path -LiteralPath $dsh)) {
   if (!$exe) { throw '请先启动 DeepSeek Harness，或直接指定桌面版 dsh.cmd 的完整路径。' }
   $dsh = Join-Path (Split-Path $exe) 'resources\runtime\cli\bin\dsh.cmd'
 }
-& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.1.0.tgz).Path
+& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.2.0.tgz).Path
 & $dsh plugin --profile desktop list dsh-grill-openspec
 ```
 
 **Web** 使用支持 Web 的 DSH CLI 和 pnpm。
 
 ```powershell
-dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.1.0.tgz).Path
+dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.2.0.tgz).Path
 dsh.cmd plugin --profile web list dsh-grill-openspec
 ```
 
 </details>
 
-列表中应出现 `dsh-grill-openspec@1.1.0`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
+列表中应出现 `dsh-grill-openspec@1.2.0`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
 
 ## 开发与贡献
 

@@ -1,9 +1,11 @@
-**Auto 默认开启**。在输入框下方点「优化」，根据草稿、当前会话与项目 OpenSpec 进度匹配 P01–P44。可手动锁定模板、阶段或前后端范围。无法确定时提供候选，选中前不改原文。支持一键撤销，不自动发送。
+**v1.2.0 让日常优化优先使用 Flash 并关闭思考**。可独立选择模型、思考档和精简 / 标准 / 详细长度。现有模型选择会保留。快速模式等候 6 秒后可选择本地模板，不覆盖新输入，不自动发送。
 
-例如「继续开发」在下一项为接口实现时选 P27，任务全部勾选后选 P33 做只读验收。
+四档对比 176 次，修正后复测 44 次。快速档复测中位 0.74 秒，P95 为 1.31 秒。使用合成短任务，实际体验受模型和网络影响。[实测报告](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/docs/flash-benchmark.md)
 
-**安装和升级请下载 .tgz，无需解压**。Web 和 Desktop 分别安装并重启。沿用旧版模型选择，支持跟随会话、指定模型和纯本地模板。Auto 的上下文读取可单独关闭。优化模型只接收当前草稿及编辑与分类提示，不额外附带历史或项目原文。
+**安装** 在插件页选择「添加插件 → 安装第三方插件」，粘贴下方地址。也可下载 .tgz，无需解压。Web 和 Desktop 分别安装，按提示重启。
 
-[Windows 和 macOS 安装说明](https://github.com/CPdotgithub/dsh-grill-openspec#安装) · [44 个模板](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.1.0/docs/templates.md) · [验证范围](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.1.0/docs/verification.md)
+```text
+https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/dsh-grill-openspec-1.2.0.tgz
+```
 
-浏览器操作验证使用测试模型。未实测付费供应商和两平台的桌面图形界面。
+[安装与升级](https://github.com/CPdotgithub/dsh-grill-openspec#安装) · [模板索引](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/docs/templates.md) · [验证范围](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/docs/verification.md)

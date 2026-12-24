@@ -1,15 +1,10 @@
-# v1.1.0 验证记录
+# v1.2.0 验证记录
 
-| 环境 | 已验证内容 |
-| --- | --- |
-| Windows · DSH Web 0.3.0-rc.4 | 在独立配置中用 CLI 从 1.0.0 覆盖升级。浏览器确认 Auto 与上下文默认开启、P02 候选、P24 自动识别、手动 P18、恢复 Auto、模拟模型回填、撤销，未发送聊天消息。 |
-| Windows · Web 0.2.1-rc.3 / 0.3.0-rc.4 | 实际创建隔离工作区和会话。相同输入在任务未完成时返回后端 P27，全部完成时返回 P33。 |
-| Windows · Desktop 0.3.0-rc.5 | 独立 desktop profile 安装并注册 1.1.0。内置 Electron 运行时启动 Web 主机，通过同一组会话与进度检查。 |
-| Windows / macOS CI | [按提交查看 Actions](https://github.com/CPdotgithub/dsh-grill-openspec/actions/workflows/check.yml)，覆盖单元测试、打包预检与真实 DSH Web 主机。 |
-
-71 个本地用例覆盖 P01–P44 独立示例、手动覆盖、设置迁移、会话过滤、多变更、任务提取、模型降级和隐私边界。语义识别使用模拟模型，未测真实供应商的分类准确率。未操作用户现有的 DSH 配置。两平台的桌面图形界面、macOS 桌面安装和 DSH alpha 版未验证。
-
-[1.0.0 的历史记录](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.0.0/docs/verification.md)
+- 本地通过 79 项离线测试和 OpenSpec 三项严格校验。覆盖模型能力、四个思考档、自适应、可选本地回填、主动取消、约束保护及三种长度。
+- Windows 上分别使用 DSH Web 0.2.1-rc.3、0.3.0-rc.4 及 Desktop 0.3.0-rc.5 内置的 Electron 运行时启动隔离 Web 主机。通过真实 DSH prepareCall 和 RPC 检查 Flash 选择与四档参数。该组使用隔离的测试供应商，未发送聊天消息。
+- Windows Web 浏览器验证了默认设置、快速和低思考切换、标准和精简输出、耗时及撤销。未在 macOS 或 Desktop 图形界面点击验证。跨平台任务状态见 [Actions](https://github.com/CPdotgithub/dsh-grill-openspec/actions/workflows/check.yml)。
+- 实际模型另用官方 DeepSeek Flash API 流式测试。见[实测报告](flash-benchmark.md)。
+- [v1.1.0 验证记录](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.1.0/docs/verification.md)
 
 ## 重现
 

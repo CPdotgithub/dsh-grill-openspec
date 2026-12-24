@@ -16,6 +16,28 @@ for(const file of ['package.json', ...pkg.files,'LICENSE']) {
   if (file === 'docs' || file === 'contracts' || file === 'openspec') continue
   cpSync(file,join(root,file),{recursive:true})
 }
+// The test provider exists only in this disposable host. Exercise the real prepareCall callback.
+const entry=join(root,'index.js')
+const fixture=`
+  const model={provider:'grill-fixture',id:'deepseek-flash',name:'Test Flash',inputModalities:['text']}
+  ctx.llm.registerAdapter(['grill-fixture'],{
+    providerInfo:id=>({id,name:'Test only'}),
+    providerRetryPolicy(){},
+    listModels:async()=>[model],
+    resolveModel:async()=>model,
+    prepareCall:async()=>({
+      model:{...model,reasoning:{efforts:['off','low','high','max'].map(id=>({id,name:id})),defaultEffort:'high'}},
+      stream:async function*(options){
+        const text=JSON.stringify({id:'P24',scope:'back',confidence:'high',brief:'fixture-effort-'+options.reasoningEffort})
+        yield {type:'block-start',index:0,blockType:'text'}
+        yield {type:'text-delta',index:0,text}
+        yield {type:'block-end',index:0,block:{type:'text',text}}
+        yield {type:'finish',reason:{kind:'stop'}}
+      }
+    })
+  })
+`
+writeFileSync(entry,readFileSync(entry,'utf8').replace('export function apply(ctx) {','export function apply(ctx) {'+fixture))
 writeFileSync(join(web,'package.json'),JSON.stringify({
   name:'dsh-profile-web',private:true,dependencies:{[pkg.name]:'file:./node_modules/'+pkg.name},
   dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app',pkg.name]}}
@@ -69,6 +91,15 @@ try {
   writeFileSync(join(dir,'tasks.md'),'- [x] 1.1 需求\n- [x] 2.1 后端加查询接口')
   const completed=await rpc('optimize',{request:auto})
   assert.equal(completed.id,'P33')
+  for (const [effort,expected] of [['fast','off'],['low','low'],['high','high'],['max','max']]) {
+    const settings={...auto,draft:'这个接口太慢了',provider:'grill-fixture',model:'session-model',
+      preferFlash:true,length:'standard',effort}
+    const optimized=await rpc('optimize',{request:settings})
+    assert.equal(optimized.model,'deepseek-flash',JSON.stringify(optimized).slice(0,120))
+    assert.equal(optimized.effort,expected)
+    assert.ok(optimized.text.includes('fixture-effort-'+expected))
+  }
+  console.log('DSH Web: Flash preference and all four reasoning controls OK')
   console.log('DSH Web: catalog / optimize / invalid / session / OpenSpec progress OK')
 } finally {
   clearTimeout(deadline)

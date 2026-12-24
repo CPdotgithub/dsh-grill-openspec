@@ -1,4 +1,4 @@
-# grillSpec RPC v1.1
+# grillSpec RPC v1.2
 
 使用 DSH connection.rpc.call 的 /api 通道，成功时读取 result.value。取消信号由网关注入。1.0 的显式阶段请求仍可使用。
 
@@ -15,9 +15,10 @@
 - draft 接受 1 至 12000 个 UTF-16 单元的普通文本，排除斜杠命令与 Markdown 引用行。
 - provider 和 model 同为空字符串时使用本地模板，否则两者须对应已注册的文本模型。
 - stage 取 auto 或 catalog 中的阶段。scope 取 auto、full、front、back。可选 template 取 P01 至 P44，优先于阶段。手动范围始终优先。
+- 新增可选字段 preferFlash（布尔，同供应商优先 Flash）、length（short / standard / detailed）与 effort（fast / adaptive / off / low / high / max / default）。旧客户端不传时沿用原来的长模板与供应商默认推理设置。
 - sessionId 与 context 可选。Auto 在允许上下文、具有 owner 身份、会话已绑定到工作区时查询主机。手动模板、指定阶段、关闭上下文均跳过读取。忽略调用方传入的目录、任务或历史。
-- 响应为 {id, stage, scope, title, label, reason, status, readOnly, text} 或 {choices: [上述对象]}。候选不自动回填。status 可含变更标识、已勾选数、总数和下一任务编号。回填前核实草稿、修订号、输入状态和会话。
-- 错误返回 {error}，枚举为 invalid、model、timeout、failed、incomplete、busy。超时 90 秒，最多四个请求同时处理。不得回显供应商错误。
+- 响应为 {id, stage, scope, title, label, reason, status, readOnly, text} 或 {choices: [上述对象]}。候选不自动回填。直接成功可附 ms（主机耗时），模型结果可附实际 model、effort。status 可含变更标识、已勾选数、总数和下一任务编号。回填前核实草稿、修订号、输入状态和会话。
+- 错误返回 {error}，枚举为 invalid、model、effort、timeout、failed、incomplete、busy。快速及关闭为 6 秒，自适应及低为 12 秒，高 30 秒，最大 45 秒，其他 90 秒。主动设置档位的模型请求达到主机截止时间时，返回 {fallback: "timeout", choices}，等待用户决定。取消不自动套用。最多四个请求同时处理。不得回显供应商错误。
 
 ## 数据边界与降级
 

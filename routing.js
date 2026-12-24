@@ -1,8 +1,8 @@
 import { templates, defaults, labels, options } from './templates.js'
 
 const priority = [
-  44,43,38,39,40,41,32,9,10,4,3,8,6,7,26,28,29,31,36,35,33,30,16,24,34,25,23,
-  22,21,20,19,37,18,15,14,12,13,17,11,1,27,5,2,42
+  44,43,38,39,40,41,32,9,10,4,3,8,6,7,26,28,29,31,36,35,33,30,16,24,22,34,25,23,
+  21,20,19,37,18,15,14,12,13,17,11,1,27,5,2,42
 ].map(n=>options[n-1].id)
 const scopeLabels = { front:'前端', back:'后端', full:'全栈' }
 const readOnly = /只读|仅检查|只检查|不要修复|(?:不要|禁止|不)(?:修改|改|写)(?:文件|代码|实现|业务|[，。！,\s]|$)|read.only/i
@@ -71,13 +71,14 @@ export function plan(request, {history=[],changes=[]}={}) {
   if (manualId) return resolved(manualId,'手动指定')
   if (restricted) return resolved('P33','原文限定只读',continuation ? selected : null)
   if (direct && !(continuation && direct==='P27' && !/\bP27\b/i.test(intent) && (selected || changes.length>1))) {
-    const locked=onlyRead || /P\d\d/i.test(draft) || ['P01','P02','P03','P04','P09','P29','P31','P33','P34','P35','P36'].includes(direct)
+    const locked=onlyRead || /\bP(?:0[1-9]|[1-3]\d|4[0-4])\b/i.test(draft) || ['P01','P02','P03','P04','P09','P10','P29','P31','P33','P34','P35','P36'].includes(direct)
     return resolved(direct,'当前输入',continuation || stated.length ? selected : null,locked)
   }
   if (continuation) {
     if (selected) return resolved(byProgress(selected),topic.length && !stated.length ? '会话与变更进度' : 'OpenSpec 进度',selected)
     if (changes.length>1) return {locked:true,choices:(topic.length ? topic : changes).map(c=>choice(byProgress(c),'选择要继续的变更',c))}
     if (previous?.id && !['P35','P36'].includes(previous.id)) return resolved(previous.id,'最近会话')
+    if (/续接|恢复上下文/.test(intent) && /[a-z][\w]*[-_]\w+/i.test(intent)) return resolved('P42','恢复指定任务')
     return {locked:true,choices:[choice('P42','先恢复进度'),choice('P02','先澄清目标')]}
   }
   if (!lowInfo.test(draft) && /新增|添加|增加|加上|支持|功能|模块|需求|feature/i.test(draft))
@@ -93,9 +94,9 @@ export function modelGuide(route) {
   const hints=route.choices.slice(0,4).map(c=>c.id+'/'+c.scope).join('、')
   return [
     '同时识别开发意图并改写。候选为 '+hints+'。'+(progress?'已勾选/总数 '+progress+'。':''),
-    route.locked ? '保留候选，不切换阶段。' : '按语义选择最合适的模板。不要将模糊输入当成实施、部署或归档许可。',
-    '仅返回 JSON 对象 {"id":"P01","scope":"front|back|full","confidence":"high|low","brief":"任务正文"}。scope 三选一。brief 只润色原需求，不附加模板步骤。',
-    route.locked ? templates[primary.id].guide : options.map(t=>t.id+' '+t.title).join('；')
+    route.locked ? '固定使用 '+primary.id+' '+primary.title+'。' : '按语义选择最合适的模板。不要将模糊输入当成实施、部署或归档许可。',
+    '仅返回 JSON 对象 {"id":"'+primary.id+'","scope":"'+primary.scope+'","confidence":"high","brief":"任务正文"}。scope 取 front、back 或 full，无法确定模板时 confidence 用 low。brief 只写用户任务，不含候选、分类或模板流程。',
+    route.locked ? '' : options.map(t=>t.id+' '+t.title).join('；')
   ].join('\n')
 }
 

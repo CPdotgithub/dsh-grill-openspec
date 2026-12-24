@@ -174,9 +174,10 @@ test('默认和从 1.0 升级都启用 Auto，保留模型及用户新设置',()
     entry({useInput:()=>({draft:''})})
     return JSON.parse(JSON.stringify(first))
   }
-  const base={stage:'auto',scope:'auto',context:true,route:'session',template:''}
+  const base={stage:'auto',scope:'auto',context:true,route:'flash',template:'',effort:'fast',length:'standard'}
   assert.deepEqual(prefs({}),base)
   assert.deepEqual(prefs({1:{route:'local',stage:'fix',scope:'back'}}),{...base,route:'local'})
+  assert.deepEqual(prefs({2:{route:'session'}}),{...base,route:'session'})
   const manual={...base,stage:'fix',template:'P30',context:false}
   assert.deepEqual(prefs({2:manual}),manual)
 })

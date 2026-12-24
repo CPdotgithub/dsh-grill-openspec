@@ -9,7 +9,13 @@ window.__ModuleLoader__.load({
       apply: '按规格实施 · Apply', verify: '只读验收 · Verify', fix: '修复缺陷 · Fix'
     }
     const scopes = { auto:'Auto · 自动识别', full: '全栈', front: '前端', back: '后端' }
+    const efforts = {
+      fast:'快速 · 优先关闭思考', adaptive:'自适应 · 复杂需求用低思考',
+      off:'关闭思考', low:'低思考', high:'高思考', max:'最大思考', default:'模型默认'
+    }
+    const lengths = {short:'精简', standard:'标准 · 按任务调整', detailed:'详细'}
     const errors = {
+      effort:'这个模型不支持所选思考深度，请选择快速或模型默认。',
       invalid: '请输入 1 至 12000 字的普通文本。',
       model: '模型不可用，请在优化设置中选择其他模型或本地模板。',
       timeout: '优化超时，原文已保留。',
@@ -29,7 +35,9 @@ window.__ModuleLoader__.load({
         stage: /^(auto|grill|explore|propose|apply|verify|fix|design|ui|performance|diagnose|release|archive|experiment|maintain|resume)$/.test(p?.stage) ? p.stage : 'auto',
         template: /^P(0[1-9]|[1-3]\d|4[0-4])$/.test(p?.template) ? p.template : '',
         context: p?.context!==false,
-        route: typeof route === 'string' ? route : 'session'
+        route: typeof route === 'string' ? route : 'flash',
+        effort: Object.hasOwn(efforts,p?.effort) ? p.effort : 'fast',
+        length: Object.hasOwn(lengths,p?.length) ? p.length : 'standard'
       }
     }
 
@@ -122,7 +130,8 @@ window.__ModuleLoader__.load({
       function accept(before,result) {
         if (pending) dialog.current.close()
         if (!replace(before,result.text)) return setNote('草稿已变化，未覆盖新内容。')
-        const summary=[result.label,result.title,result.reason,result.status].filter(Boolean).join(' · ')
+        const summary=[result.label,result.title,result.reason,result.status,result.model,
+          result.effort==='none'?'关闭思考':efforts[result.effort],result.ms!=null ? (result.ms/1000).toFixed(1)+' 秒' : ''].filter(Boolean).join(' · ')
         setUndo({original:before.draft,next:result.text,id:result.id,summary})
         if (summary) setNote(summary)
       }
@@ -139,7 +148,7 @@ window.__ModuleLoader__.load({
         if (!input.draft.trim() || input.draft.length > 12000) return setNote(errors.invalid)
         setNote('')
         let route
-        if (prefs.route === 'session') {
+        if (prefs.route === 'session' || prefs.route === 'flash') {
           const selection = sessionModel()
           if (!selection) return settings()
           route = [selection.provider, selection.model]
@@ -152,12 +161,13 @@ window.__ModuleLoader__.load({
         setBusy(true)
         try {
           const request = { stage:prefs.stage, scope:prefs.scope, draft:input.draft, provider:route[0], model:route[1],
+            preferFlash:prefs.route==='flash',effort:prefs.effort,length:prefs.length,
             ...(prefs.template ? {template:prefs.template} : {}),
             ...(prefs.stage==='auto' && !prefs.template && prefs.context ? {sessionId} : {context:false}) }
           const result = await rpc('optimize', {request}, c.signal)
           if (c.signal.aborted) return
           if (current.current.input.draftRev!==input.draftRev) return setNote('草稿已变化，未覆盖新内容。')
-          if (result.choices?.length) return setPending({before:input,choices:result.choices})
+          if (result.choices?.length) return setPending({before:input,choices:result.choices,fallback:result.fallback})
           if (!result.text) return setNote(errors[result.error] || errors.failed)
           accept(input,result)
         } catch { if (!c.signal.aborted) setNote(errors.failed) }
@@ -168,7 +178,7 @@ window.__ModuleLoader__.load({
           }
         }
       }
-      const routes = {session:'跟随当前会话',local:'本地模板 · 不调用模型', ...models}
+      const routes = {flash:'优先 Flash · 同一供应商',session:'跟随当前会话',local:'本地模板 · 不调用模型', ...models}
       const stages = {...basicStages,...library.stages}
       const templates = {'':'按阶段匹配',...Object.fromEntries(library.templates.map(t=>[t.id,t.id+' · '+t.title]))}
       if (prefs.template && !templates[prefs.template]) templates[prefs.template]=prefs.template
@@ -190,7 +200,7 @@ window.__ModuleLoader__.load({
         h('dialog',{ref:dialog,'aria-label':pending?'选择优化方向':'提示词优化设置',onKeyDown:e=>e.stopPropagation(),onClose:()=>{catalog.current?.abort();setPending(null)}},
           h('header',null,pending?'选择优化方向':'提示词优化',h('button',{type:'button','aria-label':'关闭',onClick:()=>dialog.current.close()},svg('m6 6 12 12M6 18 18 6'))),
           pending ? h('div',null,
-            h('p',null,'有多个可能的方向。选择一项回填，关闭保留原文。'),
+            h('p',null,pending.fallback?'模型等待超时。可使用下方本地模板，关闭保留原文。':'有多个可能的方向。选择一项回填，关闭保留原文。'),
             pending.choices.map((item,i)=>h('button',{type:'button',key:i,className:'gso-choice',
               onClick:()=>accept(pending.before,item)},h('strong',null,item.label),h('small',null,item.title+' · '+(item.status || item.reason))))) :
           h('div',null,
@@ -198,6 +208,9 @@ window.__ModuleLoader__.load({
           panelField('提示词模板',templates,prefs.template,template=>change({template,stage:library.templates.find(t=>t.id===template)?.stage || 'auto'})),
           panelField('项目范围',scopes,prefs.scope,scope=>change({scope})),
           panelField('优化模型',routes,prefs.route,route=>change({route})),
+          prefs.route==='flash' && h('p',null,'优先使用当前供应商的 DeepSeek Flash。没有 Flash 时使用会话模型，不影响主对话。'),
+          prefs.route!=='local' && panelField('优化思考深度',efforts,prefs.effort,effort=>change({effort})),
+          panelField('提示词长度',lengths,prefs.length,length=>change({length})),
           auto && h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.context,onChange:e=>change({context:e.target.checked})}),'参考当前会话和 OpenSpec 进度'),
           auto && prefs.context && h('p',null,'点击优化时在主机分析近期消息和任务。只向优化模型提供分类线索及进度计数，不附带历史或文件原文。'),
           hint && h('p',{role:'status'},hint),
