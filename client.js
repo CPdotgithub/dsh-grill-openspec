@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
-    const version='1.3.0'
+    const version='1.4.0'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -18,11 +18,12 @@ window.__ModuleLoader__.load({
     }
     const scopes = { auto:'Auto · 自动识别', full: '全栈', front: '前端', back: '后端' }
     const efforts = {
-      fast:'快速 · 优先关闭思考', adaptive:'自适应 · 复杂需求用低思考',
+      fast:'快速 · 明确任务优先本地匹配', adaptive:'自适应 · 复杂需求用低思考',
       off:'关闭思考', low:'低思考', high:'高思考', max:'最大思考', default:'模型默认'
     }
     const lengths = {short:'精简', standard:'标准 · 按任务调整', detailed:'详细'}
     const errors = {
+      cancelled:'已保留取消意图，不改写草稿。',
       effort:'这个模型不支持所选思考深度，请选择快速或模型默认。',
       invalid: '请输入 1 至 12000 字的普通文本。',
       model: '模型不可用，请在优化设置中选择其他模型或本地模板。',
@@ -73,6 +74,13 @@ window.__ModuleLoader__.load({
     .gso .gso-updates{border-top:1px solid #8884;margin:15px 0;padding-top:12px;font-size:13px}
     .gso .gso-updates button{border:1px solid #8886;margin-right:8px;padding:0 10px}
     .gso .gso-updates a{color:inherit;text-decoration:underline}
+    .gso .gso-dict summary{cursor:pointer;font-weight:600;line-height:28px}
+    .gso .gso-dict .gso-inline{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+    .gso .gso-dict .gso-inline label{margin:0}
+    .gso .gso-dict .gso-pairs{max-height:210px;overflow:auto;margin:10px 0}
+    .gso .gso-pairs label{grid-template-columns:minmax(85px,2fr) 3fr;align-items:center;margin:5px 0}
+    .gso .gso-dict button{margin:4px 6px 4px 0}
+    .gso .gso-dict progress{width:100%;accent-color:#245dcc}
     .gso p{font-size:12px;opacity:.8;margin:14px 0;overflow-wrap:anywhere}
     .gso .gso-done{background:#245dcc;color:white;float:right;height:34px;padding:0 18px}
     .gso .gso-note{position:absolute;bottom:calc(100% + 5px);right:0;z-index:10;min-width:180px;max-width:min(330px,70vw);padding:9px 12px;border:1px solid #8884;background:Canvas;color:CanvasText;border-radius:10px;box-shadow:0 4px 20px #0002;font-size:12px;white-space:normal;cursor:pointer}
@@ -84,6 +92,63 @@ window.__ModuleLoader__.load({
     }
     const svg = (d, size=16) => h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',
       stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d}))
+
+    function Dictionary({rpc,templates}) {
+      const [data,setData]=useState({})
+      const [source,setSource]=useState({dsh:false,codex:false})
+      const [message,setMessage]=useState('')
+      const [confirm,setConfirm]=useState(false)
+      const [busy,setBusy]=useState(false)
+      const inflight=useRef(false)
+      const names={dsh:'DSH',codex:'Codex'}
+      const sources=Object.keys(names).filter(s=>source[s])
+      const entries=data.entries || []
+      const selected=entries.filter(e=>e.id)
+      async function send(action) {
+        if(inflight.current) return
+        inflight.current=true
+        setBusy(true);setConfirm(false)
+        try {
+          const request={action}
+          if(action==='scan') request.sources=sources
+          if(action==='save') request.entries=selected.map(({phrase,id})=>({phrase,id}))
+          const result=await rpc('personal',{request},new AbortController().signal)
+          if(result.error) {
+            setMessage(result.error==='owner'?'仅 DSH 主机所有者可管理词典。':'操作未完成，请重新读取词典。')
+            return
+          }
+          setData(result)
+          setMessage(result.problem?'分析已停止，原词典未改变。':action==='save'?'已保存，Auto 将使用这些偏好。':action==='clear'?'本配置的词典已清空。':'')
+        } catch {setMessage('连接失败，请重新打开词典。');setData(old=>({...old,running:false}))}
+        finally {inflight.current=false;setBusy(false)}
+      }
+      useLayoutEffect(()=>{
+        if(!data.running) return
+        const timer=setInterval(()=>send('status'),900)
+        return ()=>clearInterval(timer)
+      },[data.running])
+      const labels={'':'忽略此说法',...Object.fromEntries((data.allowed||[]).map(id=>[id,templates[id]||id]))}
+      return h('details',{className:'gso-updates gso-dict',onToggle:e=>{if(e.currentTarget.open && !data.entries) send('status')}},
+        h('summary',null,'个人口语词典',data.active?' · 已启用 '+data.active+' 条':' · 本机'),
+        h('p',null,'只分析所选来源的用户短消息。原文不上传、不另存。Web 读取 DSH 所在电脑的记录。'),
+        h('div',{className:'gso-inline'},Object.entries(names).map(([key,label])=>
+          h('label',{className:'gso-switch',key},h('input',{type:'checkbox',checked:source[key],disabled:!!data.running,
+            onChange:e=>setSource({...source,[key]:e.target.checked})}),label))),
+        data.running?h('button',{type:'button',disabled:busy,onClick:()=>send('cancel')},'停止分析'):
+          h('button',{type:'button',disabled:busy||!sources.length,onClick:()=>send('scan')},'分析所选记录'),
+        h('div',{'aria-live':'polite'},Object.entries(data.progress||{}).map(([key,s])=>h('div',{key},
+          h('p',null,names[key]+' · '+(s.total?s.files+'/'+s.total+' 个文件 · '+s.messages+' 条短消息 · 排除 '+s.excluded+' · 未读完 '+s.skipped:data.running?'正在查找记录…':'没有找到可读取的记录')),
+          data.running && !!s.total && h('progress',{max:s.total,value:s.files,'aria-label':names[key]+' 分析进度'})))),
+        !data.running && data.preview && h('p',null,entries.length?'预览 · 数字为命中消息数。可纠正模板或忽略。保存将替换本配置的原词典。':'没有匹配的常用说法，原词典未改变。'),
+        !data.running && !!entries.length && h('div',{className:'gso-pairs'},entries.map((e,i)=>
+          h('label',{key:e.phrase},e.phrase+' × '+e.count,h('select',{value:e.id,onChange:event=>setData({...data,entries:entries.map((v,j)=>i===j?{...v,id:event.target.value}:v)})},
+            Object.entries(labels).map(([id,label])=>h('option',{key:id,value:id},label)))))),
+        !data.running && !!entries.length && h('button',{type:'button',disabled:busy||!selected.length,onClick:()=>send('save')},'保存并启用'),
+        !data.running && data.preview && h('button',{type:'button',disabled:busy,onClick:()=>send('discard')},'放弃预览'),
+        !data.running && !!data.active && h('button',{type:'button',disabled:busy,onClick:()=>confirm?send('clear'):setConfirm(true)},confirm?'确认清空并停用':'清空词典'),
+        confirm && h('button',{type:'button',onClick:()=>setConfirm(false)},'取消'),
+        message && h('p',{role:'status'},message))
+    }
 
     function Optimizer({useInput, inputActions, locked, rpc, sessionModel, sessionId}) {
       const input = useInput(s => s)
@@ -209,7 +274,7 @@ window.__ModuleLoader__.load({
           const request = { stage:prefs.stage, scope:prefs.scope, draft:input.draft, provider:route[0], model:route[1],
             preferFlash:prefs.route==='flash',effort:prefs.effort,length:prefs.length,
             ...(prefs.template ? {template:prefs.template} : {}),
-            ...(prefs.stage==='auto' && !prefs.template && prefs.context ? {sessionId} : {context:false}) }
+            ...(prefs.context && (auto || prefs.template==='P02' || (!prefs.template && prefs.stage==='grill')) ? {sessionId} : {context:false}) }
           const result = await rpc('optimize', {request}, c.signal)
           if (c.signal.aborted) return
           if (current.current.input.draftRev!==input.draftRev) return setNote('草稿已变化，未覆盖新内容。')
@@ -262,6 +327,7 @@ window.__ModuleLoader__.load({
           auto && prefs.context && h('p',null,'点击优化时在主机分析近期消息和任务。只向优化模型提供分类线索及进度计数，不附带历史或文件原文。'),
           hint && h('p',{role:'status'},hint),
           h('p',null,prefs.route==='local'?'仅在 DSH 主机套用模板，不请求模型。':'当前草稿会发给所选模型，可能产生费用。'),
+          h(Dictionary,{rpc,templates}),
           h('section',{className:'gso-updates'},
             h('strong',null,'关于与更新 · v'+version),
             release.available && h('strong',null,' → v'+release.latest),

@@ -8,6 +8,33 @@ const req={draft:'这个接口查询太慢了',provider:'demo',model:'chat',stag
   length:'standard',effort:'fast',preferFlash:true}
 const local={...req,provider:'',model:''}
 const signal=new AbortController().signal
+test('快速访谈优先于接口设计，保留原文且不等待优化模型',async()=>{
+  const {service}=createService({})
+  for (const length of ['short','standard','detailed']) {
+    const draft='先澄清需求，再设计订单接口'
+    const r=await service.optimize({...req,draft,length})
+    assert.equal(r.id,'P02')
+    assert.ok(r.text.includes(draft))
+    assert.match(r.text,/\n\/grill-openspec\n/)
+    assert.equal(r.model,undefined)
+  }
+})
+test('只读、否定、手动覆盖和故障报告不附加访谈指令',async()=>{
+  const {service}=createService({})
+  for (const [draft,template] of [['只读澄清需求'],['不要调用 grill-with-docs，直接修复'],['没有自动调用 grill-with-docs'],['先澄清需求','P24']]) {
+    const result=await service.optimize({...local,draft,template})
+    for (const r of result.choices || [result]) assert.doesNotMatch(r.text,/\n\/grill-/)
+  }
+})
+test('已安装且允许调用两个依赖时才选择原生访谈技能',async()=>{
+  const entries=['grill-with-docs','grilling','domain-modeling'].map(name=>({name,invocation:{userInvocable:true,modelInvocable:name!=='grill-with-docs'}}))
+  const host={invocation:{peer:{principal:{kind:'owner'}}},workspaceRegistry:{list:()=>[{sessionIds:['s'],path:'/sample'}]},skills:{list:()=>entries}}
+  const {service}=createService({},90000,host)
+  const ask=()=>service.optimize({...req,draft:'需求访谈',sessionId:'s',template:'P02'})
+  assert.match((await ask()).text,/\n\/grill-with-docs\n/)
+  entries.pop()
+  assert.match((await ask()).text,/\n\/grill-openspec\n/)
+})
 function fake(efforts=['off','low','high','max'],brief='优化接口查询耗时，先做基线对比。') {
   const calls=[]
   return {calls,listProviders:()=>[{id:'demo'}],

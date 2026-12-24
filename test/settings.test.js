@@ -1,0 +1,56 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import vm from 'node:vm'
+import {readFileSync} from 'node:fs'
+test('设置界面默认不扫描，选定来源后预览、校正、保存和二次确认清空',async()=>{
+  let loader,entry,component,cursor=0
+  const state=[],calls=[]
+  const react={
+    createElement(tag,props,...children) {
+      if(typeof tag==='function') {
+        if(tag.name==='Dictionary') {component=tag;return null}
+        return tag(props)
+      }
+      return {tag,props,children:children.flat()}
+    },
+    useLayoutEffect(){},useRef:initial=>({current:initial}),
+    useState(initial){
+      const i=cursor++
+      if(!(i in state))state[i]=typeof initial==='function'?initial():initial
+      return [state[i],v=>{state[i]=v}]
+    }
+  }
+  vm.runInNewContext(readFileSync(new URL('../client.js',import.meta.url),'utf8'),
+    {window:{__ModuleLoader__:{load(v){loader=v}}},AbortController})
+  loader.factory(()=>react).apply({slots:{inject:(s,f)=>f(),register:(s,c)=>{entry=c}}})
+  entry({useInput:()=>({draft:''})})
+  state.length=0
+  const rpc=async(method,{request})=>{
+    assert.equal(method,'personal')
+    calls.push(request)
+    const {action}=request
+    return {entries:action==='scan'?[{phrase:'我希望',count:2,id:'P02'}]:request.entries||[],
+      preview:action==='scan',active:action==='save'?1:0,allowed:['P02','P07']}
+  }
+  const render=()=>{
+    cursor=0
+    const root=component({rpc,templates:{P02:'访谈',P07:'设计'}})
+    const nodes=[]
+    function walk(node){if(node?.tag){nodes.push(node);node.children.forEach(walk)}}
+    walk(root)
+    return nodes
+  }
+  const button=name=>render().find(n=>n.tag==='button'&&n.children.includes(name)).props
+  assert.equal(button('分析所选记录').disabled,true)
+  assert.equal(calls.length,0)
+  render().filter(n=>n.tag==='input')[1].props.onChange({target:{checked:true}})
+  await button('分析所选记录').onClick()
+  assert.equal(calls[0].sources.join(','),'codex')
+  render().find(n=>n.tag==='select').props.onChange({target:{value:'P07'}})
+  await button('保存并启用').onClick()
+  assert.equal(calls[1].entries[0].id,'P07')
+  button('清空词典').onClick()
+  assert.equal(calls.length,2)
+  await button('确认清空并停用').onClick()
+  assert.equal(calls[2].action,'clear')
+})

@@ -1,4 +1,5 @@
 .cache/
+grill-personal-v1.json*
 node_modules/
 *.log
 .env*

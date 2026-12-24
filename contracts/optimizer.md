@@ -1,4 +1,6 @@
-# grillSpec RPC v1.3
+# grillSpec RPC v1.4.0
+
+P02 在允许时根据会话技能目录追加一条用户可见的 DSH 访谈指令。手动选择访谈只查询技能可用性，不读取历史或项目进度。优化操作不得主动发送消息。preferFlash 与 fast 同时启用时，唯一锁定的访谈或 Auto 短任务可直接本地生成，响应不含 model。
 
 使用 DSH connection.rpc.call 的 /api 通道，成功时读取 result.value。取消信号由网关注入。1.0 的显式阶段请求仍可使用。
 
@@ -18,7 +20,7 @@
 - 新增可选字段 preferFlash（布尔，同供应商优先 Flash）、length（short / standard / detailed）与 effort（fast / adaptive / off / low / high / max / default）。旧客户端不传时沿用原来的长模板与供应商默认推理设置。
 - sessionId 与 context 可选。Auto 在允许上下文、具有 owner 身份、会话已绑定到工作区时查询主机。手动模板、指定阶段、关闭上下文均跳过读取。忽略调用方传入的目录、任务或历史。
 - 响应为 {id, stage, scope, title, label, reason, status, readOnly, text} 或 {choices: [上述对象]}。候选不自动回填。直接成功可附 ms（主机耗时），模型结果可附实际 model、effort。status 可含变更标识、已勾选数、总数和下一任务编号。回填前核实草稿、修订号、输入状态和会话。
-- 错误返回 {error}，枚举为 invalid、model、effort、timeout、failed、incomplete、busy。快速及关闭为 6 秒，自适应及低为 12 秒，高 30 秒，最大 45 秒，其他 90 秒。主动设置档位的模型请求达到主机截止时间时，返回 {fallback: "timeout", choices}，等待用户决定。取消不自动套用。最多四个请求同时处理。不得回显供应商错误。
+- 错误返回 {error}，枚举为 cancelled、invalid、model、effort、timeout、failed、incomplete、busy。快速及关闭为 6 秒，自适应及低为 12 秒，高 30 秒，最大 45 秒，其他 90 秒。主动设置档位的模型请求达到主机截止时间时，返回 {fallback: "timeout", choices}，等待用户决定。取消不自动套用。最多四个请求同时处理。不得回显供应商错误。
 
 ## 数据边界与降级
 
@@ -29,3 +31,7 @@ Auto 的单次模型请求包含本次草稿、通用指令、模板分类线索
 ## grillSpec/updates
 
 仅 owner。request.action 为 auto、check 或 install，安装还需传已检查的 version。URL、路径、包名和目标配置由主机限定。检查返回 current、latest、available、at 和 restart。安装前再次检查，成功返回 installed 版本。失败返回 error，不回传下载链接中的签名、主机路径或包管理器日志。
+
+## grillSpec/personal
+
+仅主机 owner 可调用。scan 接受 sources 数组（dsh、codex），不接收路径。status 获取运行状态、来源计数、允许的模板编号及词典或待确认预览。cancel 停止扫描，discard 放弃预览，clear 清空词典。save 接受非空 entries，每项含 phrase、id，只允许当前预览或已保存的固定短语和受限模板。计数由主机填充。扫描不调用供应商，个人命中仅在 Auto 使用，直接在本地生成草稿或候选。未授权、参数错误、并发操作或失败时仅返回错误码。

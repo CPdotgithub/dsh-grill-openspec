@@ -1,15 +1,16 @@
 import { compose, instructions, valid } from './prompt.js'
 import { contextFor } from './context.js'
-import { plan, refine, modelGuide } from './routing.js'
+import { plan, refine, modelGuide, skipInterview } from './routing.js'
 import { options, labels, templates } from './templates.js'
 import { readFileSync } from 'node:fs'
 import { updater } from './updates.js'
+import { dictionary } from './personal.js'
 
 export const name = 'dsh-grill-openspec'
 export const inject = ['typert', 'llm', 'workspaceRegistry', 'sessions', 'profileContext', 'pluginManager']
 const key = 'grillSpec'
 const codec = { mode: 'src-json' }
-const invocations = ['catalog', 'optimize', 'updates'].map(method => ({
+const invocations = ['catalog', 'optimize', 'updates','personal'].map(method => ({
   id: name + '#' + method, service: key, namespace: key, method,
   invocation: { kind: 'direct' }, result: codec, cancellation: { parameter: 'signal' },
   parameters: method === 'catalog' ? [] : [{ name: 'request', wire: 'request', source: 'json', codec }]
@@ -32,7 +33,8 @@ export function selectEffort(mode, info, request) {
 }
 
 function output(route,brief,request,meta={}) {
-  const choices=route.choices.map(choice=>({...choice,...meta,text:compose({...choice,length:request.length},brief)}))
+  const choices=route.choices.map(choice=>({...choice,...meta,text:compose({...choice,length:request.length},brief)+
+    (choice.sequence?'\nP33 验收 → P35 发布：仅在指定测试通过、目标明确且已获发布授权后继续。失败立即停止并报告，保留回退路径。':'')}))
   return choices.length===1 ? choices[0] : {choices}
 }
 
@@ -52,6 +54,10 @@ export async function generate(llm, request, signal, context={}) {
   const { provider, draft } = request
   let { model }=request
   const route=plan(request,context)
+  if(route.local) return output(route,draft,request)
+  if (request.preferFlash && request.effort==='fast' && route.locked && route.choices.length===1 &&
+      (route.choices[0].id==='P02' || (request.stage==='auto' && !request.template && request.draft.length<=180)))
+    return output(route,draft,request,{reason:'本地快速匹配'})
   if ((provider === '' && model === '') || (route.locked && route.choices.length>1))
     return output(route,draft,request)
   const auto=request.stage==='auto' && !request.template
@@ -74,6 +80,11 @@ export async function generate(llm, request, signal, context={}) {
   if (unsupported) return {error:'effort'}
   const meta={model,effort:call.config.reasoningEffort || 'default'}
   const render=(chosen,text)=>{
+    // A model rewrite must not introduce DSH skill gestures.
+    const gestures=s=>new Set(s.match(/(?<!\S)\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)/g))
+    const original=gestures(draft)
+    if ([...gestures(text)].some(token=>!original.has(token)))
+      return output(route,draft,request,{...meta,reason:'已保留原文，忽略新增斜杠指令'})
     const extraWork=chosen.choices.some(c=>['design','explore','verify','grill','propose'].includes(c.stage))
       && /并实现|直接实现|立即部署|提交代码|开始编码/.test(text) && !/实现|部署|提交代码|编码/.test(draft)
     if(request.length && (needsOriginal(draft,text) || extraWork))
@@ -105,14 +116,44 @@ export async function generate(llm, request, signal, context={}) {
   return render(refine(request,route,value),value.brief.trim())
 }
 
-export function createService(llm, timeout = 90000, host) {
+export async function attachInterview(result,host,invocation,request,signal) {
+  const interviews=(result.choices || [result]).filter(c=>c.id==='P02' && !c.readOnly)
+  if (!interviews.length || skipInterview(request.draft) || /(?:^|\s)\/grill-(?:openspec|with-docs)(?=\s|$)/.test(request.draft)) return result
+  let skill='grill-openspec'
+  if (host?.skills && invocation?.peer?.principal?.kind==='owner' && request.sessionId && request.context!==false) {
+    const cwd=host.workspaceRegistry?.list().find(w=>w.sessionIds.includes(request.sessionId))?.path
+    if (cwd) {
+      const limit=AbortSignal.any([signal,AbortSignal.timeout(500)])
+      try {
+        const catalog=host.get?.('sessionSkillCatalog')
+        const list=catalog ? catalog.list({sessionId:request.sessionId},limit)
+          .then(({skills})=>skills.map(s=>({name:s.name,invocation:{userInvocable:true,modelInvocable:s.modelInvocable}})))
+          : host.skills.list({cwd,signal:limit})
+        const entries=await Promise.race([list,
+          new Promise(resolve=>limit.addEventListener('abort',()=>resolve([]),{once:true}))])
+        const can=(name,key)=>entries.some(s=>s.name===name && s.invocation?.[key])
+        if (can('grill-with-docs','userInvocable') && ['grilling','domain-modeling'].every(n=>can(n,'modelInvocable')))
+          skill='grill-with-docs'
+      } catch { /* The bundled interview has no external dependencies. */ }
+    }
+  }
+  for (const choice of interviews) {
+    choice.text+='\n\n/'+skill+'\n本轮仅访谈，每次只问一个关键问题。未获授权不写文件。'
+    choice.reason+=' · 发送时加载 /'+skill
+  }
+  return result
+}
+
+export function createService(llm, timeout = 90000, host, skillHost=()=>host) {
   const updates=updater(host)
   const closing = new AbortController()
+  const personal=dictionary(host,closing.signal)
   let running = 0
   const service = {
     ctx: host,
     [Symbol.for('cordis.tracker')]: {property:'ctx',associate:key},
     async updates(request) {return updates(this.ctx?.invocation,request)},
+    async personal(request) {return personal.request(this.ctx?.invocation,request)},
     async catalog() {
       const groups = await Promise.all(llm.listProviders().map(async p => {
         try {
@@ -125,6 +166,7 @@ export function createService(llm, timeout = 90000, host) {
     },
     async optimize(request, caller) {
       if (!valid(request)) return {error:'invalid'}
+      if(/^(?:算了|取消|不用了|别做了|停止|不做了)(?:[，, ]*(?:不用了|取消|别做了|不做了))?[。！! ]*$/.test(request.draft.trim())) return {error:'cancelled'}
       if (running >= 4) return { error: 'busy' }
       running++
       const started=Date.now()
@@ -135,14 +177,16 @@ export function createService(llm, timeout = 90000, host) {
       try {
         signal.throwIfAborted()
         const result=await Promise.race([
-          contextFor(host, this.ctx?.invocation, request, signal)
-            .catch(()=>({}))
-            .then(data=>{ signal.throwIfAborted(); context=data; return generate(llm,request,signal,context) }),
+          Promise.all([contextFor(host, this.ctx?.invocation, request, signal).catch(()=>({})),
+            request.stage==='auto' && !request.template ? personal.lookup(this.ctx?.invocation) : []])
+            .then(([data,personal])=>({...data,personal}))
+            .then(data=>{ signal.throwIfAborted(); context=data; return generate(llm,request,signal,context) })
+            .then(result=>attachInterview(result,skillHost(),this.ctx?.invocation,request,signal)),
           new Promise(resolve => signal.addEventListener('abort', () => resolve({ error: 'timeout' }), { once: true }))
         ])
         if (deadline.aborted && !caller?.aborted && !closing.signal.aborted && request.effort && request.provider) {
           const local=output(plan(request,context),request.draft,request)
-          return {fallback:'timeout',choices:local.choices || [local]}
+          return attachInterview({fallback:'timeout',choices:local.choices || [local]},null,null,request,signal)
         }
         if (result.text) result.ms=Date.now()-started
         return result
@@ -155,7 +199,10 @@ export function createService(llm, timeout = 90000, host) {
 }
 
 export function apply(ctx) {
+  let skillScope
   ctx.inject(['skills'], scope => {
+    skillScope=scope
+    scope.effect(()=>()=>{if (skillScope===scope) skillScope=undefined})
     const markdown = readFileSync(new URL('./skills/grill-openspec/SKILL.md', import.meta.url), 'utf8')
     const remove = scope.skills.register({
       name: 'grill-openspec', source: 'runtime',
@@ -165,7 +212,7 @@ export function apply(ctx) {
     })
     scope.effect(() => remove)
   })
-  const { service, dispose } = createService(ctx.llm, 90000, ctx)
+  const { service, dispose } = createService(ctx.llm, 90000, ctx,()=>skillScope)
   ctx.effect(() => dispose)
   ctx.provide(key, service)
   ctx.typert.register({

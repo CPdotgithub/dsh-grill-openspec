@@ -9,6 +9,17 @@ const cli = resolve(process.argv[2] || 'node_modules/@deepseek-ai/dsh/lib/bin.js
 mkdirSync('.cache',{recursive:true})
 const home = mkdtempSync(resolve('.cache/smoke-'))
 const web = join(home,'profiles/web')
+const sample=join(home,'codex-test','sessions')
+mkdirSync(sample,{recursive:true})
+writeFileSync(join(sample,'rollout-fixture.jsonl'),[
+  {type:'session_meta',payload:{source:'cli'}},
+  {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'我希望示例不要回传正文'}]}}
+].map(v=>JSON.stringify(v)).join('\n'))
+for (const name of ['grill-with-docs','grilling','domain-modeling']) {
+  const dir=join(home,'skills',name)
+  mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,'SKILL.md'),'---\nname: '+name+'\ndescription: Interview fixture\n---\nTest only.\n')
+}
 const root=join(web,'node_modules/dsh-grill-openspec')
 mkdirSync(root,{recursive:true})
 const pkg=JSON.parse(readFileSync('package.json'))
@@ -46,7 +57,7 @@ writeFileSync(join(web,'cordis.yml'),'[]\n')
 writeFileSync(join(web,'cordis.patch.yml'),'[]\n')
 const electron=process.argv[3]
 const child=spawn(electron || process.execPath,[...(electron ? ['--expose-internals'] : []),cli,'web','--no-open','--host','127.0.0.1','--port','0'],{
-  env:{...process.env,DSH_HOME:home,...(electron ? {ELECTRON_RUN_AS_NODE:'1'} : {})},stdio:['ignore','pipe','pipe'],windowsHide:true
+  env:{...process.env,DSH_HOME:home,CODEX_HOME:join(home,'codex-test'),...(electron ? {ELECTRON_RUN_AS_NODE:'1'} : {})},stdio:['ignore','pipe','pipe'],windowsHide:true
 })
 const deadline=setTimeout(()=>child.kill(),60000)
 try {
@@ -85,6 +96,25 @@ try {
   const {workspace}=await rpc('workspace/create',{request:{path:project}})
   const {sessionId}=await rpc('session/create',{request:{workspaceId:workspace.workspaceId}})
   const auto={...request,stage:'auto',scope:'auto',draft:'继续开发',sessionId}
+  const personal=(action,extra={})=>rpc('personal',{request:{action,...extra}})
+  let state=await personal('scan',{sources:['codex']})
+  for(let i=0;state.running && i<50;i++){
+    await new Promise(resolve=>setTimeout(resolve,50))
+    state=await personal('status')
+  }
+  assert.equal(state.entries?.[0]?.phrase,'我希望',JSON.stringify(state))
+  assert.equal(state.active,0)
+  assert.equal((await personal('save',{entries:[{phrase:'我希望',id:'P07'}]})).active,1)
+  assert.equal((await rpc('optimize',{request:{...auto,draft:'我希望有一个导出入口'}})).id,'P07')
+  assert.equal((await personal('clear')).active,0)
+  console.log('DSH Web: local dictionary preview, save, route and clear OK')
+  const interview={...auto,draft:'我想做一个订单管理页面，先澄清需求',preferFlash:true,effort:'fast',length:'standard',provider:'grill-fixture',model:'session-model'}
+  const started=performance.now()
+  const reply=await rpc('optimize',{request:interview})
+  assert.equal(reply.id,'P02',JSON.stringify(reply).slice(0,150))
+  assert.match(reply.text,/\n\/grill-with-docs\n/)
+  assert.equal(reply.model,undefined)
+  console.log('P02',reply.reason,'RPC ms',Math.round(performance.now()-started))
   const pending=await rpc('optimize',{request:auto})
   assert.equal(pending.id,'P27',JSON.stringify(pending).slice(0,220))
   assert.equal(pending.scope,'back')
