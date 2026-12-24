@@ -1,12 +1,64 @@
 # DSH Grill OpenSpec
 
-在 DeepSeek Harness 的聊天输入框下方点击 **优化**，把一句开发需求整理成可以继续编辑的任务提示词。适合已有项目和新项目，无需指定前后端技术栈。MIT 开源，无运行时 npm 依赖。
+在 DeepSeek Harness（DSH）的聊天输入框下方点 **优化**，把一句开发需求整理成可编辑、可撤销的任务提示词。默认开启 **Auto**，结合当前草稿、近期对话和 OpenSpec 进度，匹配 [P01–P44 共 44 个模板](docs/templates.md)。支持手动切换、指定模型和本地模板。插件不会替你发送消息。
 
-[下载安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz) · [下载源码](https://github.com/CPdotgithub/dsh-grill-openspec/archive/refs/heads/main.zip) · [验证记录](docs/verification.md) · [独立技能](skills/grill-openspec/SKILL.md)
+[下载 v1.1.0](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.1.0) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
+
+## 安装
+
+**macOS 和 Windows 都可以从 DSH 图形界面安装，无需输入终端命令。** 在「插件」页打开右上角 **添加插件 ▾ → 安装第三方插件**，把下面这一行粘贴到 **包名或地址**。
+
+```text
+https://github.com/CPdotgithub/dsh-grill-openspec
+```
+
+### 用 GitHub 仓库安装
+
+1. 打开你要使用的 DSH Desktop 或 Web，从侧边栏进入 **插件 → 已安装**。
+2. 点右上角 **＋ 添加插件** 右侧的小箭头，选 **安装第三方插件**。如果已出现「添加插件」对话框，直接进行下一步。
+3. 在 **包名或地址** 中粘贴上面的 GitHub 仓库地址。只填一行地址，不加引号、Markdown 链接或 `git clone`，也不用填写 npm 包名。
+4. 点击 **安装**。如果出现来源确认，核对仓库所有者为 `CPdotgithub`、项目名为 `dsh-grill-openspec`。第三方插件会以 DSH 主机的权限运行，请只安装你信任的代码。
+5. 等待安装结束，回到 **已安装**，点击 **刷新**，查找 `dsh-grill-openspec` 并确认已启用。按 DSH 的提示重新加载或重启。然后[用一句话验证](#首次验证)。
+
+> **Web 和 Desktop 要分别安装。** 两者使用不同的配置目录（profile）。只用桌面版就在桌面版安装一次。若浏览器连接的是远程 DSH，插件运行在远程主机上，GitHub 访问和本地文件路径都以该主机为准。
+
+### 固定安装 v1.1.0
+
+仓库地址会在安装时解析默认分支。希望所有设备使用相同发布版本时，在同一个 **包名或地址** 输入框改填下面的安装包直链，后续步骤相同。两种地址任选其一。
+
+```text
+https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz
+```
+
+[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/SHA256SUMS.txt)
+
+### 从本地文件安装
+
+如果 DSH 访问 GitHub 超时，可先用浏览器下载上面的文件，放到运行 DSH 的电脑上。再次打开 **安装第三方插件**，填入本机实际的**绝对路径**。本地安装后请保留原文件或目录，方便包管理器重装。
+
+| 下载内容 | 操作 | 「包名或地址」填写示例 |
+| --- | --- | --- |
+| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.1.0.tgz` |
+| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.1.0.tgz` |
+| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.1.0` |
+| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.1.0` |
+
+- **macOS** 在访达中选中文件或目录，按 **⌥ Option + ⌘ Command + C** 复制路径。若浏览器自动解压了 .tgz，可改用源码 ZIP。
+- **Windows** 在资源管理器中右键选择「复制文件地址」或「复制为路径」，粘贴时去掉可能带上的外层双引号。
+- 选择源码目录时，应能直接看到 `package.json`、`cordis.patch.yml`、`index.js` 和 `client.js`。无需编译。不要填 ZIP 文件、外层下载目录、`package.json` 文件或 `skills` 子目录。
+
+## 首次验证
+
+无需 API Key、OpenSpec CLI 或已有 OpenSpec 项目即可完成这次检查。
+
+1. 打开任意工作区，进入新会话。在输入框下方找到 **优化 Auto**。窄窗口里可以找星光图标，悬停时显示「优化提示词」。
+2. 点击优化按钮旁的小箭头。在 **工作阶段** 和 **项目范围** 选择 **Auto · 自动识别**，**提示词模板** 保持 **按阶段匹配**，**优化模型** 选择 **本地模板 · 不调用模型**，点 **完成**。
+3. 在聊天框输入 `这个接口查询太慢了`，点 **优化**，无需发送。预期显示 **性能优化 · 后端 · P24**，草稿中会出现性能基线、瓶颈定位及对照验证要求。
+4. 点击 **撤销优化**，原句应完整恢复。要测试手动切换，可指定 **P18 · API 契约设计** 再优化同一句话。完成后把工作阶段改回 **Auto**。
 
 ## 使用
 
-默认开启 **Auto 自动识别**。在 Web 或 Desktop 的会话里写下需求，点击输入框下方的 **优化**。插件会根据当前草稿、近期对话和 OpenSpec 进度，从 [P01–P44 模板](docs/templates.md) 中选择开发阶段和前端、后端或全栈范围。识别仅在点击时运行。
+Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的推荐结果。
 
 | 输入 | 参考信息 | 推荐方向 |
 | --- | --- | --- |
@@ -24,60 +76,7 @@
 
 参阅[从需求访谈到验收的示例](docs/examples.md)。
 
-## 安装
-
-**从 1.0.0 升级**也可直接运行下方对应的 add 命令，重启相应客户端。旧版模型选择保留，阶段和项目范围首次切换为 Auto。
-
-Web 和 Desktop 使用同一个 tgz，分别安装到各自的 profile。先启动一次对应版本的 DSH 以初始化配置。把安装包保存在固定目录，打开该目录的终端。使用本地文件依赖时，请保留安装包供包管理器重装。安装后重启对应客户端。
-
-### Web · Windows / macOS
-
-使用支持 Web 的 DSH CLI 和 pnpm。先查看 `dsh --version`。官网 npm 包名是 `@deepseek-ai/dsh`。
-
-Windows PowerShell
-
-```powershell
-dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.1.0.tgz).Path
-dsh.cmd web
-```
-
-macOS 终端
-
-```sh
-dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.1.0.tgz"
-dsh web
-```
-
-### Desktop · Windows / macOS
-
-Desktop profile 由桌面应用自带的命令管理。若已在应用中安装了命令行入口，使用桌面版的 `dsh plugin --profile desktop add` 加安装包绝对路径。若系统中的 dsh 指向 npm 版，使用以下命令直接指定桌面版。非默认安装位置需调整路径。
-
-Windows PowerShell
-
-```powershell
-$dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
-if (!(Test-Path -LiteralPath $dsh)) {
-  # 自定义安装位置可在 Desktop 正在运行时读取其所在目录
-  $exe = Get-Process -Name 'DeepSeek Harness' | Where-Object Path | Select-Object -First 1 -ExpandProperty Path
-  $dsh = Join-Path (Split-Path $exe) 'resources\runtime\cli\bin\dsh.cmd'
-}
-& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.1.0.tgz).Path
-```
-
-macOS 终端
-
-```sh
-DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.1.0.tgz"
-```
-
-如只下载了源码，在解压目录运行 `npm pack` 即生成同名 tgz。也可直接把源目录的绝对路径交给 DSH 插件管理器安装。
-
-### 卸载
-
-使用安装时对应的 CLI，将 `add <路径>` 替换为 `remove dsh-grill-openspec`，然后重启。插件不会在项目里安装全局命令或改写项目配置。
-
-## 模型、隐私和边界
+## 模型与隐私
 
 - **跟随当前会话**使用该会话的供应商和模型。未选模型时打开优化设置。**固定模型**从 DSH 已启用的文本模型中选取，独立于聊天设置。自定义供应商、API 地址和凭据均在 DSH 中配置。模型失效时不自动切换。
 - **本地模板**由 DSH Host 套用固定指令，不调用模型。远程部署 Web 时，草稿会传至你连接的 DSH 主机。
@@ -85,12 +84,91 @@ DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
 - 仅处理 1 至 12000 个 UTF-16 单元的普通文本。以斜杠开头、带引用芯片或含 Markdown 引用行的草稿会保留原貌。模型请求上限 90 秒。取消只能保证不再回填，供应商可能已经计费。
 - 插件负责生成提示词。深入调研仓库、追问、编写文档和运行 OpenSpec 发生在你发送后，由 DSH 按权限执行。也可以在技能选择器中查找 `grill-openspec` 手动启动访谈。只有需要实际执行 OpenSpec 命令时才需安装相应 CLI。
 
-## 开发
+## 升级与卸载
+
+**图形界面升级**。先在「插件 → 已安装」查看当前版本，保存要保留的草稿和模型选择。若 DSH 提示「该插件已安装」，在插件详情中卸载旧版，然后按[安装步骤](#安装)填入新版发布包直链或仓库地址。按提示重启，再做一次[首次验证](#首次验证)。如需回退，可从 [Releases](https://github.com/CPdotgithub/dsh-grill-openspec/releases) 找到旧版 .tgz 重新安装。
+
+**命令行升级**。用对应客户端的 `add` 命令指定新的 .tgz 路径。在同一客户端保留原本地存储的情况下，从 1.0.0 升级会沿用模型选择，首次将工作阶段和项目范围设为 Auto。
+
+**卸载**。在对应客户端的「插件 → 已安装」中找到 `dsh-grill-openspec`，选择卸载并按提示重启。用命令行时将下文的 `add <路径>` 换成 `remove dsh-grill-openspec`。若两端都使用本地文件，等两端都卸载后再移走文件。
+
+## 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 找不到「安装第三方插件」 | 进入「插件 → 已安装」，展开右上角「添加插件」右侧的下拉菜单。如果当前版本没有这个入口，请使用下方命令行方式。 |
+| 提示包名不存在或地址无效 | 复制完整的 GitHub 仓库地址或以 .tgz 结尾的直链。只填包名会查询 npm。Release 介绍页、GitHub 文件浏览页和 ZIP 链接不能直接用作安装地址。 |
+| GitHub 连接失败或下载超时 | 检查 DSH 所在主机能否访问 GitHub。使用[本地文件安装](#从本地文件安装)可跳过在线下载。 |
+| 提示本地目录无效或没有声明组合包 | 确认已解压源码 ZIP，路径指向插件根目录。使用完整路径，不能用 `~`、`./` 或带引号的示例。 |
+| 已安装但没有优化按钮 | 检查是否装在正在使用的 Web 或 Desktop，确认插件启用并打开工作区会话。Mac 用 ⌘Q 完全退出后重开，Windows 退出应用后重开。Web 重启对应的 DSH Web 服务并刷新浏览器。重启前先保存工作。 |
+| 提示版本不兼容 | 先核对警告中的包名。若确为本插件，请查看[版本与验证范围](docs/verification.md)，选择相容的 DSH 和插件版本。不要为安装本插件而放宽其他插件的权限或兼容性检查。 |
+| 点击优化只弹出设置，或模型不可用 | 选择本地模板验证入口。要用模型，请先在 DSH 配置可用的文本模型，再选择跟随会话或指定模型。 |
+| 「继续」没有匹配预期变更 | 确认启用了「参考当前会话和 OpenSpec 进度」，当前会话绑定了正确的工作区，变更未归档且 tasks.md 使用 Markdown 复选框。可在草稿写明变更 ID，或手动选模板。 |
+| 提示保留了原文 | 斜杠命令、引用和编辑中的新草稿受保护。可复制普通文本重新优化。候选列表关闭后也会保留原文。 |
+
+## 命令行安装
+
+适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.1.0 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.1.0/dsh-grill-openspec-1.1.0.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
+
+<details>
+<summary>macOS · Desktop 和 Web</summary>
+
+**Desktop** 使用桌面应用自带的 CLI。如果安装位置不同，请按实际路径修改第一行。
+
+```sh
+DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
+"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.1.0.tgz"
+"$DSH" plugin --profile desktop list dsh-grill-openspec
+```
+
+**Web** 在运行 Web 服务的主机上使用支持 Web 的 DSH CLI 和 pnpm。
+
+```sh
+dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.1.0.tgz"
+dsh plugin --profile web list dsh-grill-openspec
+```
+
+</details>
+
+<details>
+<summary>Windows · Desktop 和 Web（PowerShell）</summary>
+
+**Desktop** 使用应用自带的 CLI。如果应用装在其他位置，以下命令会尝试从正在运行的桌面进程查找路径。
+
+```powershell
+$dsh = "$env:LOCALAPPDATA\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd"
+if (!(Test-Path -LiteralPath $dsh)) {
+  $exe = Get-Process -Name 'DeepSeek Harness' | Where-Object Path | Select-Object -First 1 -ExpandProperty Path
+  if (!$exe) { throw '请先启动 DeepSeek Harness，或直接指定桌面版 dsh.cmd 的完整路径。' }
+  $dsh = Join-Path (Split-Path $exe) 'resources\runtime\cli\bin\dsh.cmd'
+}
+& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.1.0.tgz).Path
+& $dsh plugin --profile desktop list dsh-grill-openspec
+```
+
+**Web** 使用支持 Web 的 DSH CLI 和 pnpm。
+
+```powershell
+dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.1.0.tgz).Path
+dsh.cmd plugin --profile web list dsh-grill-openspec
+```
+
+</details>
+
+列表中应出现 `dsh-grill-openspec@1.1.0`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
+
+## 开发与贡献
+
+本项目采用 [MIT 许可证](LICENSE)，无运行时 npm 依赖。欢迎[报告问题或建议模板改进](https://github.com/CPdotgithub/dsh-grill-openspec/issues)。请附操作系统、DSH 版本、Web 或 Desktop、安装方式、脱敏后的复现步骤和预期结果。请勿提交 API Key、登录令牌、完整会话或私有项目内容。
+
+在仓库根目录用 Node.js 运行测试。OpenSpec CLI 用于校验规格。修改安装或交互逻辑后，按[验证记录](docs/verification.md)运行独立的 Web 冒烟测试。
 
 ```sh
 npm test
 openspec validate --all --strict
 npm pack --dry-run
 ```
+
+用 `npm pack` 可生成本地 .tgz。模板定义见 [templates.js](templates.js)，识别规则见 [routing.js](routing.js)，会话和任务读取见 [context.js](context.js)。
 
 查阅 [RPC 契约](contracts/optimizer.md)、[OpenSpec 变更](openspec/changes/auto-route-prompts/proposal.md) 和 [跨平台检查](https://github.com/CPdotgithub/dsh-grill-openspec/actions)。本项目是独立社区插件，基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 的扩展机制，工作流参考 [Grill with Docs](https://github.com/mattpocock/skills/tree/main/skills/engineering/grill-with-docs) 与 [OpenSpec](https://github.com/Fission-AI/OpenSpec)。
