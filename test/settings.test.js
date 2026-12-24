@@ -29,6 +29,11 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
     assert.equal(method,'personal')
     calls.push(request)
     const {action}=request
+    if(action==='export')return {file:'example.gdict',keyFile:'pair.key',paired:true}
+    if(action==='import')return {preview:true,importId:'review',entries:[{phrase:'我希望',id:'P02',count:1}],allowed:['P02']}
+    if(action==='connect')return {folder:request.folder}
+    if(action==='compare')return {revision:'fresh',versions:[],folder:'/example'}
+    if(action==='push')return {pushed:true,folder:'/example'}
     return {entries:action==='scan'?[{phrase:'我希望',count:2,id:'P02'}]:request.entries||[],
       preview:action==='scan',active:action==='save'?1:0,allowed:['P02','P07']}
   }
@@ -49,8 +54,21 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   render().find(n=>n.tag==='select').props.onChange({target:{value:'P07'}})
   await button('保存并启用').onClick()
   assert.equal(calls[1].entries[0].id,'P07')
+  await button('导出加密词典').onClick()
+  assert.ok(render().some(n=>n.children.includes('导出文件 · example.gdict')))
+  await render().find(n=>n.props?.type==='file').props.onChange({target:{files:[{size:20,text:async()=>'envelope'}]}})
+  assert.equal(calls.at(-1).body,'envelope')
+  await button('保存并启用').onClick()
+  assert.equal(calls.at(-1).importId,'review')
+  render().find(n=>n.props?.placeholder).props.onChange({target:{value:'/example'}})
+  await button('设置同步目录').onClick()
+  await button('比较版本').onClick()
+  button('推送本机版本').onClick()
+  assert.equal(calls.at(-1).action,'compare')
+  await button('确认以本机为准').onClick()
+  assert.equal(calls.at(-1).revision,'fresh')
   button('清空词典').onClick()
-  assert.equal(calls.length,2)
+  assert.equal(calls.at(-1).action,'push')
   await button('确认清空并停用').onClick()
-  assert.equal(calls[2].action,'clear')
+  assert.equal(calls.at(-1).action,'clear')
 })

@@ -4,6 +4,7 @@ import {open,opendir,realpath,lstat,writeFile,rename,unlink} from 'node:fs/promi
 import {randomUUID} from 'node:crypto'
 import * as zlib from 'node:zlib'
 import {pipeline} from 'node:stream/promises'
+import {transfer} from './transfer.js'
 
 // Closed vocabulary. Neither source strings nor arbitrary user fields enter a profile.
 export const phrases={
@@ -126,10 +127,11 @@ function valid(entries) {
     entries.every(e=>e && typeof e.phrase==='string' && Object.hasOwn(phrases,e.phrase) &&
       allowed.includes(e.id) && Number.isSafeInteger(e.count) && e.count>0)
 }
-export function dictionary(host,closing,roots) {
+export function dictionary(host,closing,roots,home) {
   const dir=host?.profileContext?.dir
   const file=dir && join(dir,'grill-personal-v1.json')
-  let saved,preview,progress={},controller,busy=false,problem
+  const exchange=dir && transfer(dir,valid,home)
+  let saved,preview,progress={},controller,busy=false,problem,importId
   async function load() {
     if(!file) return []
     if(!saved) {
@@ -153,7 +155,20 @@ export function dictionary(host,closing,roots) {
     if(busy && action!=='status') return {error:'busy'}
     if(controller && !['status','cancel'].includes(action)) return {error:'busy'}
     try {
-      if(action==='scan') {
+      if(['transferStatus','export','import','connect','disconnect','compare','push','pull'].includes(action)){
+        if(preview && !['transferStatus','disconnect'].includes(action)) return {error:'preview'}
+        busy=true
+        try {
+          const result=await exchange(input,await load())
+          if(!result.incoming) return result
+          preview=result.incoming
+          importId=randomUUID()
+          progress={};problem=''
+        } catch(e) {
+          return {error:['invalidFile','noKey','wrongKey','folder','full','empty','stale'].includes(e.message)?e.message:'failed'}
+        } finally {busy=false}
+      } else if(action==='scan') {
+        if(importId) return {error:'preview'}
         if(!Array.isArray(input.sources)||!input.sources.length||input.sources.some(s=>!sources.includes(s))) return {error:'invalid'}
         controller=new AbortController()
         progress={};preview=undefined;problem=''
@@ -164,11 +179,12 @@ export function dictionary(host,closing,roots) {
       } else if(action==='cancel') {
         controller?.abort()
       } else if(action==='clear'||action==='save') {
+        if(action==='save' && input.importId!==importId) return {error:'stale'}
         busy=true
         try {
           if(action==='clear') {
             await unlink(file).catch(e=>{if(e.code!=='ENOENT')throw e})
-            saved=Promise.resolve([]);preview=undefined;progress={};problem=''
+            saved=Promise.resolve([]);preview=undefined;progress={};problem='';importId=undefined
           } else {
             const base=preview || await load()
             if(!Array.isArray(input.entries)||!input.entries.length||input.entries.length>base.length) return {error:'invalid'}
@@ -177,13 +193,13 @@ export function dictionary(host,closing,roots) {
             const tmp=file+'.'+randomUUID()
             await writeFile(tmp,JSON.stringify(entries),{flag:'wx',mode:0o600})
             try {await rename(tmp,file)} finally {await unlink(tmp).catch(()=>{})}
-            saved=Promise.resolve(entries);preview=undefined
+            saved=Promise.resolve(entries);preview=undefined;importId=undefined
           }
         } finally {busy=false}
-      } else if(action==='discard') {preview=undefined;progress={};problem=''}
+      } else if(action==='discard') {preview=undefined;progress={};problem='';importId=undefined}
       else if(action!=='status') return {error:'invalid'}
       const current=await load()
-      return {running:!!controller,progress,problem,active:current.length,preview:!!preview,entries:preview||current,allowed}
+      return {running:!!controller,progress,problem,active:current.length,preview:!!preview,importId,entries:preview||current,allowed}
     } catch {return {error:'failed'}}
   }
   return {request,lookup:invocation=>owner(invocation)?load():[]}

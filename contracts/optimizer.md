@@ -1,4 +1,4 @@
-# grillSpec RPC v1.4.0
+# grillSpec RPC v1.5.0
 
 P02 在允许时根据会话技能目录追加一条用户可见的 DSH 访谈指令。手动选择访谈只查询技能可用性，不读取历史或项目进度。优化操作不得主动发送消息。preferFlash 与 fast 同时启用时，唯一锁定的访谈或 Auto 短任务可直接本地生成，响应不含 model。
 
@@ -35,3 +35,7 @@ Auto 的单次模型请求包含本次草稿、通用指令、模板分类线索
 ## grillSpec/personal
 
 仅主机 owner 可调用。scan 接受 sources 数组（dsh、codex），不接收路径。status 获取运行状态、来源计数、允许的模板编号及词典或待确认预览。cancel 停止扫描，discard 放弃预览，clear 清空词典。save 接受非空 entries，每项含 phrase、id，只允许当前预览或已保存的固定短语和受限模板。计数由主机填充。扫描不调用供应商，个人命中仅在 Auto 使用，直接在本地生成草稿或候选。未授权、参数错误、并发操作或失败时仅返回错误码。
+
+### 词典交换
+
+v1.5 仅 owner 可执行。transferStatus 返回配对状态和主机路径，不返回密钥。export 将已保存词典加密导出至固定主机目录。import 仅接受不超过 32 KiB 的版本化密文 body。import 与 pull 只创建预览，save 须带对应 importId。connect 接受已有绝对目录 folder，disconnect 只解除关联。compare 返回版本列表及 revision，push 和 pull 必须提交未过期的 revision，pull 另需版本编号 version。仅处理目录内匹配固定命名的加密版本文件。密钥不通过 RPC 传输。

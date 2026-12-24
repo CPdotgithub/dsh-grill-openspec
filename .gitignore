@@ -1,5 +1,8 @@
 .cache/
 grill-personal-v1.json*
+grill-pair-v1.key
+grill-sync-folder-v1.txt*
+*.gdict*
 node_modules/
 *.log
 .env*

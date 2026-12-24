@@ -1,6 +1,6 @@
 {
   "name": "dsh-grill-openspec",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "在 DSH 对话框优化开发提示词 · Grill with Docs × OpenSpec",
   "license": "MIT",
   "type": "module",
@@ -21,6 +21,7 @@
   "files": [
     "index.js",
     "personal.js",
+    "transfer.js",
     "updates.js",
     "context.js",
     "templates.js",

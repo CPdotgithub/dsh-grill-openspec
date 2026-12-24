@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
-    const version='1.4.0'
+    const version='1.5.0'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -81,6 +81,9 @@ window.__ModuleLoader__.load({
     .gso .gso-pairs label{grid-template-columns:minmax(85px,2fr) 3fr;align-items:center;margin:5px 0}
     .gso .gso-dict button{margin:4px 6px 4px 0}
     .gso .gso-dict progress{width:100%;accent-color:#245dcc}
+    .gso .gso-transfer{margin:10px 0;padding:10px;border:1px solid #8885;border-radius:10px}
+    .gso .gso-transfer input{box-sizing:border-box;width:100%;font:inherit;color:inherit;background:transparent;padding:7px;border:1px solid #8886;border-radius:6px}
+    .gso .gso-transfer p{margin:8px 0;user-select:text}
     .gso p{font-size:12px;opacity:.8;margin:14px 0;overflow-wrap:anywhere}
     .gso .gso-done{background:#245dcc;color:white;float:right;height:34px;padding:0 18px}
     .gso .gso-note{position:absolute;bottom:calc(100% + 5px);right:0;z-index:10;min-width:180px;max-width:min(330px,70vw);padding:9px 12px;border:1px solid #8884;background:Canvas;color:CanvasText;border-radius:10px;box-shadow:0 4px 20px #0002;font-size:12px;white-space:normal;cursor:pointer}
@@ -99,24 +102,37 @@ window.__ModuleLoader__.load({
       const [message,setMessage]=useState('')
       const [confirm,setConfirm]=useState(false)
       const [busy,setBusy]=useState(false)
+      const [link,setLink]=useState({})
+      const [path,setPath]=useState('')
+      const [pushConfirm,setPushConfirm]=useState(false)
       const inflight=useRef(false)
       const names={dsh:'DSH',codex:'Codex'}
       const sources=Object.keys(names).filter(s=>source[s])
       const entries=data.entries || []
       const selected=entries.filter(e=>e.id)
-      async function send(action) {
+      async function send(action,params={}) {
         if(inflight.current) return
         inflight.current=true
-        setBusy(true);setConfirm(false)
+        setBusy(true);setConfirm(false);setPushConfirm(false)
         try {
-          const request={action}
+          const request={action,...params}
           if(action==='scan') request.sources=sources
-          if(action==='save') request.entries=selected.map(({phrase,id})=>({phrase,id}))
+          if(action==='save') {
+            request.entries=selected.map(({phrase,id})=>({phrase,id}))
+            if(data.importId) request.importId=data.importId
+          }
           const result=await rpc('personal',{request},new AbortController().signal)
           if(result.error) {
-            setMessage(result.error==='owner'?'仅 DSH 主机所有者可管理词典。':'操作未完成，请重新读取词典。')
+            setMessage(({owner:'仅 DSH 主机所有者可管理词典。',invalidFile:'格式不支持或文件已损坏。',noKey:'请先把原设备的配对密钥放到下方路径。首台设备请先导出。',wrongKey:'密钥不匹配或文件已损坏，原词典未改动。',folder:'请选择已存在的独立文件夹，填写主机绝对路径。',full:'版本过多，请使用新的空文件夹。',empty:'请先保存词典。',stale:'版本已变化，请重新比较或读取预览。',preview:'请先保存或放弃预览。'})[result.error] || '操作未完成，请重新读取词典。')
             return
           }
+          if(['transferStatus','export','connect','disconnect','compare','push'].includes(action)){
+            setLink({...link,versions:undefined,file:undefined,...result})
+            if(result.folder!==undefined) setPath(result.folder)
+            setMessage(({connect:'已设置。点击比较版本后选择同步方向。',disconnect:'已断开，原文件仍保留。',push:'已写入加密版本。请在另一端比较并拉取。',export:'已导出到主机。密钥请另行传送。'})[action]||'')
+            return
+          }
+          if(action!=='status') setLink({...link,versions:undefined})
           setData(result)
           setMessage(result.problem?'分析已停止，原词典未改变。':action==='save'?'已保存，Auto 将使用这些偏好。':action==='clear'?'本配置的词典已清空。':'')
         } catch {setMessage('连接失败，请重新打开词典。');setData(old=>({...old,running:false}))}
@@ -128,6 +144,7 @@ window.__ModuleLoader__.load({
         return ()=>clearInterval(timer)
       },[data.running])
       const labels={'':'忽略此说法',...Object.fromEntries((data.allowed||[]).map(id=>[id,templates[id]||id]))}
+      const transferButton=(text,fn)=>h('button',{type:'button',disabled:busy,onClick:fn},text)
       return h('details',{className:'gso-updates gso-dict',onToggle:e=>{if(e.currentTarget.open && !data.entries) send('status')}},
         h('summary',null,'个人口语词典',data.active?' · 已启用 '+data.active+' 条':' · 本机'),
         h('p',null,'只分析所选来源的用户短消息。原文不上传、不另存。Web 读取 DSH 所在电脑的记录。'),
@@ -139,7 +156,30 @@ window.__ModuleLoader__.load({
         h('div',{'aria-live':'polite'},Object.entries(data.progress||{}).map(([key,s])=>h('div',{key},
           h('p',null,names[key]+' · '+(s.total?s.files+'/'+s.total+' 个文件 · '+s.messages+' 条短消息 · 排除 '+s.excluded+' · 未读完 '+s.skipped:data.running?'正在查找记录…':'没有找到可读取的记录')),
           data.running && !!s.total && h('progress',{max:s.total,value:s.files,'aria-label':names[key]+' 分析进度'})))),
-        !data.running && data.preview && h('p',null,entries.length?'预览 · 数字为命中消息数。可纠正模板或忽略。保存将替换本配置的原词典。':'没有匹配的常用说法，原词典未改变。'),
+        !data.running && !data.preview && h('details',{className:'gso-transfer',onToggle:e=>{if(e.currentTarget.open)send('transferStatus')}},
+          h('summary',null,'加密导入导出与私有同步'),
+          h('p',null,'仅传输已保存的词典。密钥请单独离线传送，勿放进同步目录。'),
+          !!data.active && transferButton('导出加密词典',()=>send('export')),
+          link.file && h('p',null,'导出文件 · '+link.file),
+          link.keyFile && h('p',null,(link.paired?'配对密钥 · ':'接收密钥请放到 · ')+link.keyFile),
+          h('label',null,'导入 .gdict 文件',h('input',{type:'file',accept:'.gdict',disabled:busy,onChange:async e=>{
+            const file=e.target.files?.[0];e.target.value=''
+            if(!file) return
+            if(file.size>32768) return setMessage('导入文件过大。')
+            try {await send('import',{body:await file.text()})} catch {setMessage('无法读取导入文件。')}
+          }})),
+          h('p',null,'按需同步 · 仅点击时操作主机目录，不登录网盘。可使用移动硬盘或私有同步文件夹。'),
+          link.folder ? h('div',null,h('p',null,link.folder),
+            transferButton('比较版本',()=>send('compare')),transferButton('断开目录',()=>send('disconnect'))) :
+            h('div',null,h('input',{'aria-label':'私有文件夹绝对路径',placeholder:'已有空文件夹的绝对路径',value:path,onChange:e=>setPath(e.target.value)}),
+              transferButton('设置同步目录',()=>send('connect',{folder:path.trim()}))),
+          link.versions && h('div',null,
+            h('p',null,link.same?'两端词典一致。':link.versions.length>1?'有并行修改，请预览各版本后选择。':link.versions.length?'内容不同，拉取后需确认保存。':'目录暂无版本。'),
+            !link.same && link.versions.map(v=>h('div',{key:v.id},h('p',null,new Date(v.at).toLocaleString()+' · '+v.size+' 条 · '+v.id.slice(0,6)),
+              transferButton('拉取预览',()=>send('pull',{revision:link.revision,version:v.id})))),
+            !link.same && !!data.active && transferButton(pushConfirm?'确认以本机为准':'推送本机版本',()=>pushConfirm?send('push',{revision:link.revision}):setPushConfirm(true)),
+            pushConfirm && transferButton('取消推送',()=>setPushConfirm(false)))),
+        !data.running && data.preview && h('p',null,data.importId?'导入预览 · 保存将替换本机词典，放弃则保持原样。':entries.length?'预览 · 数字为命中消息数。可纠正模板或忽略。保存将替换本配置的原词典。':'没有匹配的常用说法，原词典未改变。'),
         !data.running && !!entries.length && h('div',{className:'gso-pairs'},entries.map((e,i)=>
           h('label',{key:e.phrase},e.phrase+' × '+e.count,h('select',{value:e.id,onChange:event=>setData({...data,entries:entries.map((v,j)=>i===j?{...v,id:event.target.value}:v)})},
             Object.entries(labels).map(([id,label])=>h('option',{key:id,value:id},label)))))),
