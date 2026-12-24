@@ -5,7 +5,7 @@
 | Windows · DSH Web 0.3.0-rc.4 | 隔离 profile 通过官方 CLI 安装。浏览器实际点击了优化、设置、取消和撤销。跟随会话、固定模型使用本地测试适配器，本地模板不调用模型。实测在途编辑不被覆盖，未发送聊天消息。 |
 | Windows · DSH Web 0.2.1-rc.3 | 真实 Host 启动及 RPC 冒烟测试。 |
 | Windows · Desktop 0.3.0-rc.5 | 桌面版内置 CLI 在独立 desktop profile 安装、注册、卸载成功。用内置 Electron 运行时启动 Web profile，RPC 冒烟测试通过。 |
-| macOS / Windows CI | [运行记录](https://github.com/CPdotgithub/dsh-grill-openspec/actions)。自动化检查不包含桌面 GUI。 |
+| macOS / Windows CI | [两平台均通过](https://github.com/CPdotgithub/dsh-grill-openspec/actions/runs/51578942387) 16 个用例、打包预检和真实 DSH Web 0.3.0-rc.4 启动及 RPC 检查。自动化检查不包含桌面 GUI。 |
 
 本机通过 npm test 的 16 个用例和 OpenSpec 2.3.0 的严格变更校验。没有使用真实付费模型，没有操作用户现有的 DSH profile。未验证两平台的 Electron 图形界面和 macOS 桌面安装。版本选择依据为 npm latest 与本机桌面版，未验证 alpha。
 

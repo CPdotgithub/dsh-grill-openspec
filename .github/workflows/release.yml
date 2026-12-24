@@ -1,0 +1,32 @@
+name: Package release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - run: npm test
+      - name: Build and verify version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "v$version" = "$GITHUB_REF_NAME"
+          npm pack --ignore-scripts
+          git archive --format=zip --prefix="dsh-grill-openspec-$version/" --output="dsh-grill-openspec-$version-source.zip" HEAD
+          sha256sum *.tgz *.zip > SHA256SUMS.txt
+      - name: Publish GitHub downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "DSH Grill OpenSpec $GITHUB_REF_NAME · 一键优化开发提示词" --notes-file docs/release.md *.tgz *.zip SHA256SUMS.txt
