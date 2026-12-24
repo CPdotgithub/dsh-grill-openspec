@@ -40,7 +40,7 @@ try {
   const first=await fetch(url,{redirect:'manual'})
   const cookie=first.headers.getSetCookie().map(v=>v.split(';')[0]).join('; ')
   async function rpc(method,args) {
-    const endpoint='grillSpec/'+method
+    const endpoint=method.includes('/') ? method : 'grillSpec/'+method
     const res=await fetch(url.origin+'/api/'+endpoint,{
       method:'POST',headers:{'content-type':'application/json',cookie},
       body:JSON.stringify({type:'client-request',rpcId:'smoke',method:endpoint,payload:{args}})
@@ -55,7 +55,21 @@ try {
   assert.match(answer.text,/验证订单接口/)
   assert.match(answer.text,/禁止修改/)
   assert.equal((await rpc('optimize',{request:{...request,draft:''}})).error,'invalid')
-  console.log('DSH Web: catalog / optimize / invalid OK')
+  const project=join(home,'sample')
+  const dir=join(project,'openspec/changes/sample-change')
+  mkdirSync(dir,{recursive:true})
+  writeFileSync(join(dir,'tasks.md'),'- [x] 1.1 需求\n- [ ] 2.1 后端加查询接口')
+  const {workspace}=await rpc('workspace/create',{request:{path:project}})
+  const {sessionId}=await rpc('session/create',{request:{workspaceId:workspace.workspaceId}})
+  const auto={...request,stage:'auto',scope:'auto',draft:'继续开发',sessionId}
+  const pending=await rpc('optimize',{request:auto})
+  assert.equal(pending.id,'P27',JSON.stringify(pending).slice(0,220))
+  assert.equal(pending.scope,'back')
+  assert.match(pending.status,/sample-change · 1\/2/)
+  writeFileSync(join(dir,'tasks.md'),'- [x] 1.1 需求\n- [x] 2.1 后端加查询接口')
+  const completed=await rpc('optimize',{request:auto})
+  assert.equal(completed.id,'P33')
+  console.log('DSH Web: catalog / optimize / invalid / session / OpenSpec progress OK')
 } finally {
   clearTimeout(deadline)
   if(child.exitCode===null && child.signalCode===null) {

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createService, apply } from '../index.js'
+import { createService, apply, generate } from '../index.js'
 import { compose } from '../prompt.js'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
@@ -27,7 +27,9 @@ function fake(finish='stop', answer='请为订单页增加筛选能力') {
 }
 test('模型目录仅暴露可用文本路由',async()=>{
   const {service} = createService(fake())
-  assert.deepEqual(await service.catalog(),{models:[{provider:'demo',model:'mini',label:'Demo · Mini'}]})
+  const catalog=await service.catalog()
+  assert.deepEqual(catalog.models,[{provider:'demo',model:'mini',label:'Demo · Mini'}])
+  assert.equal(catalog.templates.length,44)
 })
 test('只传输正文，不附带上下文或工具，不拼接推理内容',async()=>{
   const llm = fake()
@@ -112,10 +114,69 @@ test('客户端注册带 id 的会话工具栏，透传模型和 abort signal',a
   })
   assert.equal(slot.name,'conversation.input.right')
   assert.ok(slot.id)
+  assert.equal(slot.inject('session-A').sessionId,'session-A')
   const {sessionModel,rpc}=slot.inject('session-A')
   assert.equal(sessionModel(),'session-A')
   const signal=new AbortController().signal
   assert.equal(await rpc('optimize',{request:req},signal),42)
   assert.equal(calls[0][1],'grillSpec/optimize')
   assert.equal(calls[0][3],signal)
+})
+const auto={...req,draft:'这个操作的等待时间让客户很不满意',stage:'auto',scope:'auto'}
+const envelope={id:'P24',scope:'back',confidence:'high',brief:'分析等待耗时'}
+const run=(answer,request=auto)=>generate(fake('stop',answer),request,new AbortController().signal)
+test('Auto 一次模型调用完成改写和语义识别，低把握先选方向',async()=>{
+  const llm=fake('stop',JSON.stringify(envelope))
+  const result=await generate(llm,auto,new AbortController().signal)
+  assert.equal(llm.calls.length,2)
+  assert.match(result.text,/P24 性能与缓存/)
+  assert.match(result.text,/分析等待耗时/)
+  assert.equal(result.scope,'back')
+  const low=await run(JSON.stringify({...envelope,confidence:'low'}))
+  assert.equal(low.text,undefined)
+  assert.ok(low.choices.length>1)
+  assert.equal((await run(JSON.stringify(envelope),{...auto,scope:'front'})).scope,'front')
+})
+test('模型看不到会话或项目原文，不能替换已确定的进度和只读边界',async()=>{
+  const llm=fake('stop',JSON.stringify(envelope))
+  const ctx={history:[{text:'private-session secret-change',user:true}],
+    changes:[{id:'secret-change',total:4,done:1,next:'2.1 unique-project-data 后端实现'}]}
+  const result=await generate(llm,{...auto,draft:'继续开发'},new AbortController().signal,ctx)
+  assert.equal(result.id,'P27')
+  assert.match(result.text,/secret-change/)
+  assert.match(llm.calls[1].system,/1\/4/)
+  assert.doesNotMatch(JSON.stringify(llm.calls),/private-session|secret-change|unique-project-data/)
+  const safe=await run(JSON.stringify(envelope),{...auto,draft:'只读审查代码'})
+  assert.equal(safe.id,'P31')
+  assert.match(safe.text,/禁止写文件/)
+})
+test('模型返回非法分类、突然要求部署、破损 JSON 和纯文本的降级行为',async()=>{
+  const request={...auto,draft:'设计订单 API'}
+  for (const id of ['P99','__proto__','P35','P36','P27']) {
+    assert.equal((await run(JSON.stringify({...envelope,id}),request)).id,'P18')
+  }
+  assert.equal((await run('普通正文',request)).id,'P18')
+  assert.equal((await run('{"id":"P24"',request)).error,'incomplete')
+  assert.equal((await run('{"brief":"/goal"}',request)).error,'incomplete')
+})
+test('默认和从 1.0 升级都启用 Auto，保留模型及用户新设置',()=>{
+  function prefs(storage) {
+    let loader,entry,first
+    const localStorage={getItem:k=>JSON.stringify(storage[k.slice(-1)]??null)}
+    vm.runInNewContext(readFileSync(new URL('../client.js',import.meta.url),'utf8'),
+      {window:{__ModuleLoader__:{load(v){loader=v}}},localStorage})
+    const plugin=loader.factory(()=>({
+      createElement:(tag,props)=>typeof tag==='function'?tag(props):null,
+      useState(initial){const v=typeof initial==='function'?initial():initial;first??=v;return [v,()=>{}]},
+      useRef:()=>({}),useLayoutEffect(){}
+    }))
+    plugin.apply({slots:{inject:(slot,fn)=>fn(),register:(slot,component)=>{entry=component}}})
+    entry({useInput:()=>({draft:''})})
+    return JSON.parse(JSON.stringify(first))
+  }
+  const base={stage:'auto',scope:'auto',context:true,route:'session',template:''}
+  assert.deepEqual(prefs({}),base)
+  assert.deepEqual(prefs({1:{route:'local',stage:'fix',scope:'back'}}),{...base,route:'local'})
+  const manual={...base,stage:'fix',template:'P30',context:false}
+  assert.deepEqual(prefs({2:manual}),manual)
 })

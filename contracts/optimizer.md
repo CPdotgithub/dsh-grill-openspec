@@ -1,10 +1,26 @@
-# grillSpec RPC v1
+# grillSpec RPC v1.1
 
-通过 DSH connection.rpc.call 的 /api 通道调用。承载层成功时读取 result.value。provider 和 model 同为空字符串时，仅在 DSH Host 本地组装模板，不调用供应商。
+使用 DSH connection.rpc.call 的 /api 通道，成功时读取 result.value。取消信号由网关注入。1.0 的显式阶段请求仍可使用。
 
-| 方法 | args | 成功值 |
-| --- | --- | --- |
-| grillSpec/catalog | {} | {models: [{provider, model, label}]} |
-| grillSpec/optimize | {request: {draft, provider, model, stage, scope}} | {text: string} |
+## grillSpec/catalog
 
-stage 取 grill、propose、apply、verify、fix。scope 取 full、front、back。非空普通草稿最多 12000 个 UTF-16 单元。仅接受已注册的文本模型。取消信号由网关注入。失败返回 {error: "invalid" 或 "model" 或 "timeout" 或 "failed" 或 "incomplete" 或 "busy"}，承载失败由客户端统一提示。不得回显供应商错误、密钥、附件或历史消息。
+参数为 {}。响应包含 models（provider、model、label）、templates（id、stage、title）和 stages（阶段到显示名称的映射）。不返回凭据或工作区数据。
+
+## grillSpec/optimize
+
+```json
+{"request":{"draft":"继续开发","provider":"","model":"","stage":"auto","scope":"auto","sessionId":"session-id","context":true}}
+```
+
+- draft 接受 1 至 12000 个 UTF-16 单元的普通文本，排除斜杠命令与 Markdown 引用行。
+- provider 和 model 同为空字符串时使用本地模板，否则两者须对应已注册的文本模型。
+- stage 取 auto 或 catalog 中的阶段。scope 取 auto、full、front、back。可选 template 取 P01 至 P44，优先于阶段。手动范围始终优先。
+- sessionId 与 context 可选。Auto 在允许上下文、具有 owner 身份、会话已绑定到工作区时查询主机。手动模板、指定阶段、关闭上下文均跳过读取。忽略调用方传入的目录、任务或历史。
+- 响应为 {id, stage, scope, title, label, reason, status, readOnly, text} 或 {choices: [上述对象]}。候选不自动回填。status 可含变更标识、已勾选数、总数和下一任务编号。回填前核实草稿、修订号、输入状态和会话。
+- 错误返回 {error}，枚举为 invalid、model、timeout、failed、incomplete、busy。超时 90 秒，最多四个请求同时处理。不得回显供应商错误。
+
+## 数据边界与降级
+
+当前会话最近 96 个非继承事件中，最多取 6 条用户和未中断助手文本，每条最多 1000 个 UTF-16 单元。仅扫描注册工作区的 openspec/changes，最多 32 个以字母或数字开头的常规变更目录，排除 archive。仅判断 proposal.md、design.md、specs 目录是否存在，并解析不超过 64 KiB 的 tasks.md 复选框，忽略围栏示例。无法读取时按已有信息处理。
+
+Auto 的单次模型请求包含本次草稿、通用指令、模板分类线索和可用的进度计数，不附带历史、变更名、任务原文或路径。用户草稿本身包含的内容会随草稿发送。模型按 id、scope、confidence、brief 返回 JSON。锁定的规则不接受改选，非法分类回退本地判断，纯文本沿用原分类，截断或破损 JSON 返回错误。模型建议不能自主将其它请求改为 P27、P35 或 P36。
