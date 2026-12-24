@@ -72,6 +72,7 @@ try {
     return result.value
   }
   assert.ok(Array.isArray((await rpc('catalog',{})).models))
+  assert.equal((await rpc('updates',{request:{action:'install',version:'0.0.1'}})).error,'stale')
   const request={draft:'验证订单接口',stage:'verify',scope:'back',provider:'',model:''}
   const answer=await rpc('optimize',{request})
   assert.match(answer.text,/验证订单接口/)

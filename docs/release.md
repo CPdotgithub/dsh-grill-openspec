@@ -1,11 +1,9 @@
-**v1.2.0 让日常优化优先使用 Flash 并关闭思考**。可独立选择模型、思考档和精简 / 标准 / 详细长度。现有模型选择会保留。快速模式等候 6 秒后可选择本地模板，不覆盖新输入，不自动发送。
+**v1.3.0 新增插件内更新。** 在聊天输入框的「优化设置 → 关于与更新」检查 GitHub 新版、查看更新日志并确认安装。默认每日检查，可关闭。只更新当前配置，不会自动安装。更新前校验新旧安装包，失败时尝试恢复。
 
-四档对比 176 次，修正后复测 44 次。快速档复测中位 0.74 秒，P95 为 1.31 秒。使用合成短任务，实际体验受模型和网络影响。[实测报告](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/docs/flash-benchmark.md)
-
-**安装** 在插件页选择「添加插件 → 安装第三方插件」，粘贴下方地址。也可下载 .tgz，无需解压。Web 和 Desktop 分别安装，按提示重启。
+首次从旧版升级，请把下面的地址粘贴到「添加插件 → 安装第三方插件」，或下载 .tgz 后用命令行升级。Web 和 Desktop 分开安装并按提示重启。
 
 ```text
-https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.2.0/dsh-grill-openspec-1.2.0.tgz
+https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.3.0/dsh-grill-openspec-1.3.0.tgz
 ```
 
-[安装与升级](https://github.com/CPdotgithub/dsh-grill-openspec#安装) · [模板索引](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/docs/templates.md) · [验证范围](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/docs/verification.md)
+[完整安装和升级说明](https://github.com/CPdotgithub/dsh-grill-openspec#升级与卸载) · [验证记录](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.3.0/docs/verification.md)

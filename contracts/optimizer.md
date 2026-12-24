@@ -1,4 +1,4 @@
-# grillSpec RPC v1.2
+# grillSpec RPC v1.3
 
 使用 DSH connection.rpc.call 的 /api 通道，成功时读取 result.value。取消信号由网关注入。1.0 的显式阶段请求仍可使用。
 
@@ -25,3 +25,7 @@
 当前会话最近 96 个非继承事件中，最多取 6 条用户和未中断助手文本，每条最多 1000 个 UTF-16 单元。仅扫描注册工作区的 openspec/changes，最多 32 个以字母或数字开头的常规变更目录，排除 archive。仅判断 proposal.md、design.md、specs 目录是否存在，并解析不超过 64 KiB 的 tasks.md 复选框，忽略围栏示例。无法读取时按已有信息处理。
 
 Auto 的单次模型请求包含本次草稿、通用指令、模板分类线索和可用的进度计数，不附带历史、变更名、任务原文或路径。用户草稿本身包含的内容会随草稿发送。模型按 id、scope、confidence、brief 返回 JSON。锁定的规则不接受改选，非法分类回退本地判断，纯文本沿用原分类，截断或破损 JSON 返回错误。模型建议不能自主将其它请求改为 P27、P35 或 P36。
+
+## grillSpec/updates
+
+仅 owner。request.action 为 auto、check 或 install，安装还需传已检查的 version。URL、路径、包名和目标配置由主机限定。检查返回 current、latest、available、at 和 restart。安装前再次检查，成功返回 installed 版本。失败返回 error，不回传下载链接中的签名、主机路径或包管理器日志。

@@ -3,12 +3,13 @@ import { contextFor } from './context.js'
 import { plan, refine, modelGuide } from './routing.js'
 import { options, labels, templates } from './templates.js'
 import { readFileSync } from 'node:fs'
+import { updater } from './updates.js'
 
 export const name = 'dsh-grill-openspec'
-export const inject = ['typert', 'llm', 'workspaceRegistry', 'sessions']
+export const inject = ['typert', 'llm', 'workspaceRegistry', 'sessions', 'profileContext', 'pluginManager']
 const key = 'grillSpec'
 const codec = { mode: 'src-json' }
-const invocations = ['catalog', 'optimize'].map(method => ({
+const invocations = ['catalog', 'optimize', 'updates'].map(method => ({
   id: name + '#' + method, service: key, namespace: key, method,
   invocation: { kind: 'direct' }, result: codec, cancellation: { parameter: 'signal' },
   parameters: method === 'catalog' ? [] : [{ name: 'request', wire: 'request', source: 'json', codec }]
@@ -105,11 +106,13 @@ export async function generate(llm, request, signal, context={}) {
 }
 
 export function createService(llm, timeout = 90000, host) {
+  const updates=updater(host)
   const closing = new AbortController()
   let running = 0
   const service = {
     ctx: host,
     [Symbol.for('cordis.tracker')]: {property:'ctx',associate:key},
+    async updates(request) {return updates(this.ctx?.invocation,request)},
     async catalog() {
       const groups = await Promise.all(llm.listProviders().map(async p => {
         try {

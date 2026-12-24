@@ -30,3 +30,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "DSH Grill OpenSpec $GITHUB_REF_NAME · 一键优化开发提示词" --notes-file docs/release.md *.tgz *.zip SHA256SUMS.txt
+  npm:
+    needs: package
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+          registry-url: 'https://registry.npmjs.org'
+      - name: Publish the release asset via npm trusted publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="dsh-grill-openspec-${GITHUB_REF_NAME#v}.tgz"
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$file" --pattern SHA256SUMS.txt
+          sha256sum --check --ignore-missing SHA256SUMS.txt
+          npm publish "$file" --access public --ignore-scripts --provenance

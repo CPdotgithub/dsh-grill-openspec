@@ -3,6 +3,14 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
+    const version='1.3.0'
+    const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
+    const updateErrors={
+      network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
+      stale:'版本已变化，请重新检查。',restart:'请重启 DSH 后再检查。',unsupported:'当前宿主不支持内置更新。',
+      checksum:'安装包校验失败，已停止。',restored:'未能更新，已保留或恢复原版本。',
+      repair:'更新未完成，请在插件管理器重新安装原版本。'
+    }
     const basicStages = {
       auto: 'Auto · 自动识别',
       grill: '需求访谈 · Grill with Docs', propose: '编写规格 · Propose',
@@ -35,6 +43,7 @@ window.__ModuleLoader__.load({
         stage: /^(auto|grill|explore|propose|apply|verify|fix|design|ui|performance|diagnose|release|archive|experiment|maintain|resume)$/.test(p?.stage) ? p.stage : 'auto',
         template: /^P(0[1-9]|[1-3]\d|4[0-4])$/.test(p?.template) ? p.template : '',
         context: p?.context!==false,
+        autoCheck:p?.autoCheck!==false,
         route: typeof route === 'string' ? route : 'flash',
         effort: Object.hasOwn(efforts,p?.effort) ? p.effort : 'fast',
         length: Object.hasOwn(lengths,p?.length) ? p.length : 'standard'
@@ -60,6 +69,10 @@ window.__ModuleLoader__.load({
     .gso .gso-choice{display:grid;justify-content:start;text-align:left;width:100%;height:auto;white-space:normal;overflow-wrap:anywhere;padding:12px;border:1px solid #8885;margin-top:9px;font-size:13px}
     .gso .gso-choice small{opacity:.75;font-size:12px}
     .gso .gso-badge{font-size:11px;color:var(--dsw-alias-state-business-primary,#4070dd)}
+    .gso .gso-new{width:7px;height:7px;background:#ef4949;border-radius:50%}
+    .gso .gso-updates{border-top:1px solid #8884;margin:15px 0;padding-top:12px;font-size:13px}
+    .gso .gso-updates button{border:1px solid #8886;margin-right:8px;padding:0 10px}
+    .gso .gso-updates a{color:inherit;text-decoration:underline}
     .gso p{font-size:12px;opacity:.8;margin:14px 0;overflow-wrap:anywhere}
     .gso .gso-done{background:#245dcc;color:white;float:right;height:34px;padding:0 18px}
     .gso .gso-note{position:absolute;bottom:calc(100% + 5px);right:0;z-index:10;min-width:180px;max-width:min(330px,70vw);padding:9px 12px;border:1px solid #8884;background:Canvas;color:CanvasText;border-radius:10px;box-shadow:0 4px 20px #0002;font-size:12px;white-space:normal;cursor:pointer}
@@ -74,7 +87,7 @@ window.__ModuleLoader__.load({
 
     function Optimizer({useInput, inputActions, locked, rpc, sessionModel, sessionId}) {
       const input = useInput(s => s)
-      const [prefs, update] = useState(loadPrefs)
+      const [prefs, setPrefs] = useState(loadPrefs)
       const [models, setModels] = useState({})
       const [library, setLibrary] = useState({templates:[],stages:{}})
       const [pending, setPending] = useState(null)
@@ -82,6 +95,38 @@ window.__ModuleLoader__.load({
       const [busy, setBusy] = useState(false)
       const [undo, setUndo] = useState(null)
       const [note, setNote] = useState('')
+      const [release,setRelease]=useState({})
+      const [operation,setOperation]=useState('')
+      const [notice,setNotice]=useState('')
+      const [confirmVersion,setConfirmVersion]=useState('')
+      const updating=useRef(false)
+      async function update(action) {
+        if(updating.current) return
+        updating.current=true
+        setOperation(action)
+        setNotice('')
+        setConfirmVersion('')
+        try {
+          const result=await rpc('updates',{request:{action,version:confirmVersion}},new AbortController().signal)
+          if(result.error) {
+            if(action!=='auto') setNotice(updateErrors[result.error] || '请重新检查。')
+            if(result.error==='stale') setRelease({})
+          } else if(result.installed || result.restart) {
+            setRelease({restart:true})
+            setNotice(result.installed?'已安装 v'+result.installed+'，请重启当前 DSH。':updateErrors.restart)
+          } else {
+            setRelease(result)
+            if(action==='check' && !result.available) setNotice('已是最新正式版。')
+          }
+        } catch {if(action!=='auto') setNotice('连接中断，请刷新插件列表核对版本。')}
+        finally {updating.current=false;setOperation('')}
+      }
+      useLayoutEffect(()=>{
+        if(!prefs.autoCheck) return
+        const timer=setTimeout(()=>update('auto'),1500)
+        const daily=setInterval(()=>update('auto'),86400000)
+        return ()=>{clearTimeout(timer);clearInterval(daily)}
+      },[prefs.autoCheck])
       const dialog = useRef(null), active = useRef(null), catalog = useRef(null)
       const current = useRef()
       current.current = { input, locked }
@@ -102,11 +147,12 @@ window.__ModuleLoader__.load({
       }, [note])
       function change(part) {
         const next = { ...prefs, ...part }
-        update(next)
+        setPrefs(next)
         try { localStorage.setItem(prefKey, JSON.stringify(next)) }
         catch { setHint('当前环境仅本次会话生效。') }
       }
       async function settings() {
+        setConfirmVersion('')
         setNote('')
         setPending(null)
         dialog.current.showModal()
@@ -193,7 +239,8 @@ window.__ModuleLoader__.load({
           svg(busy ? 'M6 6h12v12H6z' : 'M10 3Q10 12 2 12Q10 12 10 21Q10 12 18 12Q10 12 10 3ZM19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5'),
           h('span',{className:'gso-caption'},busy?'取消':'优化'),
           !busy && caption && h('span',{className:'gso-badge gso-caption'},caption)),
-        h('button',{type:'button',className:'gso-more',title:'优化设置','aria-label':'优化设置',onClick:settings,disabled:busy},svg('m6 9 6 6 6-6',13)),
+        h('button',{type:'button',className:'gso-more',title:release.available?'有新版本 · 打开优化设置':'优化设置','aria-label':'优化设置',onClick:settings,disabled:busy},svg('m6 9 6 6 6-6',13),
+          release.available && h('span',{className:'gso-new','aria-label':'有新版本'})),
         undo && input.draft === undo.next && h('button',{type:'button',title:'撤销优化','aria-label':'撤销优化',disabled:busy || locked,
           onClick:()=>{ if (replace(input,undo.original)) {setUndo(null);setNote('')} else setNote('草稿已变化，未撤销。') }},svg('M4 10h10a6 6 0 0 1 0 12M4 10l6-6m-6 6 6 6')),
         note && h('span',{className:'gso-note',role:'status',onClick:()=>setNote('')},note),
@@ -215,7 +262,18 @@ window.__ModuleLoader__.load({
           auto && prefs.context && h('p',null,'点击优化时在主机分析近期消息和任务。只向优化模型提供分类线索及进度计数，不附带历史或文件原文。'),
           hint && h('p',{role:'status'},hint),
           h('p',null,prefs.route==='local'?'仅在 DSH 主机套用模板，不请求模型。':'当前草稿会发给所选模型，可能产生费用。'),
-          h('p',null,'选择即时生效。优化只改写草稿，发送后才由 DSH 执行任务。'),
+          h('section',{className:'gso-updates'},
+            h('strong',null,'关于与更新 · v'+version),
+            release.available && h('strong',null,' → v'+release.latest),
+            h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.autoCheck,onChange:e=>change({autoCheck:e.target.checked})}),'每天自动检查 GitHub 更新'),
+            h('p',{role:'status'},operation==='install'?'正在校验并安装，请勿退出 DSH。':operation?'检查中…':notice || '仅检查版本，不自动安装。'),
+            h('button',{type:'button',disabled:!!operation,onClick:()=>update('check')},'检查更新'),
+            release.available && !confirmVersion && h('button',{type:'button',className:'gso-done',disabled:!!operation,onClick:()=>setConfirmVersion(release.latest)},'立即更新'),
+            h('a',{href:releasePage+(release.latest?'/tag/v'+release.latest:''),target:'_blank',rel:'noreferrer'},'更新日志'),
+            confirmVersion && h('div',null,
+              h('p',null,'将从 GitHub 下载 v'+confirmVersion+' 并替换当前 DSH 配置中的插件。请先保存工作，安装后可能需要重启。'),
+              h('button',{type:'button',onClick:()=>setConfirmVersion('')},'取消'),
+              h('button',{type:'button',className:'gso-done',onClick:()=>update('install')},'确认安装'))),
           h('button',{type:'button',className:'gso-done',onClick:()=>dialog.current.close()},'完成'))))
     }
     function Entry(props) { return h(Optimizer, {...props, key:props.sessionId}) }
