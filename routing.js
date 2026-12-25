@@ -142,6 +142,7 @@ export function modelGuide(route) {
     '同时识别开发意图并改写。候选为 '+hints+'。'+(progress?'已勾选/总数 '+progress+'。':''),
     route.locked ? '固定使用 '+primary.id+' '+primary.title+'。' : '按语义选择最合适的模板。不要将模糊输入当成实施、部署或归档许可。',
     '仅返回 JSON 对象 {"id":"'+primary.id+'","scope":"'+primary.scope+'","confidence":"high","brief":"任务正文"}。scope 取 front、back 或 full，无法确定模板时 confidence 用 low。brief 只写用户任务，不含候选、分类或模板流程。',
+    '若有多件独立事项，将 brief 替换为 items 字符串数组，顺序与原文一致，每项一条、不含编号，由插件统一编号。候选模板只代表主要方向，不得丢弃其它事项。',
     route.locked ? '' : options.map(t=>t.id+' '+t.title).join('；')
   ].join('\n')
 }

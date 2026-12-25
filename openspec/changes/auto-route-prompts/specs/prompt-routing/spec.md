@@ -1,5 +1,16 @@
 ## ADDED Requirements
 
+### Requirement: Generic multi-item prompts
+P38 和 P39 SHALL 保留编号，分别用于通用多轮对话设计与共享数据和个人状态隔离。插件 SHALL 在一次改写中提示模型按原顺序组织独立事项。
+
+#### Scenario: Multiple tasks
+- **WHEN** 模型把多个独立任务返回为数组
+- **THEN** 合成一份可编辑的编号清单，不自动发送、不分次请求
+
+#### Scenario: Missing item
+- **WHEN** 已识别出明确分项，模型回复缺项或移动明确禁止条件
+- **THEN** 按原文分条保留要求
+
 ### Requirement: Automatic routing
 首次和升级后的工作阶段及范围 SHALL 默认为 Auto。全部 P01 至 P44 MUST 有独立指令并可手动选择。
 

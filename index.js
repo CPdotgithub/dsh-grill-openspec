@@ -1,4 +1,4 @@
-import { compose, instructions, valid } from './prompt.js'
+import { compose, instructions, valid, taskParts, numbered } from './prompt.js'
 import { contextFor } from './context.js'
 import { plan, refine, modelGuide, skipInterview } from './routing.js'
 import { options, labels, templates } from './templates.js'
@@ -33,6 +33,10 @@ export function selectEffort(mode, info, request) {
 }
 
 function output(route,brief,request,meta={}) {
+  if(brief===request.draft){
+    const parts=taskParts(brief)
+    if(parts.length) brief=numbered(parts)
+  }
   const choices=route.choices.map(choice=>({...choice,...meta,text:compose({...choice,length:request.length},brief)+
     (choice.sequence?'\nP33 验收 → P35 发布：仅在指定测试通过、目标明确且已获发布授权后继续。失败立即停止并报告，保留回退路径。':'')}))
   return choices.length===1 ? choices[0] : {choices}
@@ -80,6 +84,13 @@ export async function generate(llm, request, signal, context={}) {
   if (unsupported) return {error:'effort'}
   const meta={model,effort:call.config.reasoningEffort || 'default'}
   const render=(chosen,text)=>{
+    const originalItems=taskParts(draft)
+    const items=taskParts(text)
+    if(originalItems.length && (items.length!==originalItems.length ||
+        originalItems.some((part,i)=>needsOriginal(part,items[i]) ||
+          /不要|不能|禁止|不得|不改|仅限|只读|通过后|成功后|确认后|除非|必须|仅在|未经|暂不|不允许/.test(part) && !items[i].includes(part))))
+      return output(route,draft,request,{...meta,reason:'保留原事项及限制，按原顺序分条'})
+    if(items.length) text=numbered(items)
     // A model rewrite must not introduce DSH skill gestures.
     const gestures=s=>new Set(s.match(/(?<!\S)\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)/g))
     const original=gestures(draft)
@@ -87,7 +98,7 @@ export async function generate(llm, request, signal, context={}) {
       return output(route,draft,request,{...meta,reason:'已保留原文，忽略新增斜杠指令'})
     const extraWork=chosen.choices.some(c=>['design','explore','verify','grill','propose'].includes(c.stage))
       && /并实现|直接实现|立即部署|提交代码|开始编码/.test(text) && !/实现|部署|提交代码|编码/.test(draft)
-    if(request.length && (needsOriginal(draft,text) || extraWork))
+    if((request.length || items.length) && (needsOriginal(draft,text) || extraWork))
       return output(chosen,draft,request,{...meta,reason:'为保留原文限制，仅套用模板'})
     return output(chosen,text,request,meta)
   }
@@ -111,6 +122,12 @@ export async function generate(llm, request, signal, context={}) {
     // Some providers ignore the routing envelope. Keep a plain rewrite, never insert broken JSON.
     if (/^\s*[{\x60\[]/.test(answer)) return {error:'incomplete'}
     return render(route,answer.trim())
+  }
+  if(Array.isArray(value?.items) && value.items.length){
+    if(!value.items.every(s=>typeof s==='string')) return {error:'incomplete'}
+    const items=value.items.map(s=>s.trim().replace(/^(?:\d{1,2}[.、。)](?!\d)|[-*•]\s)\s*/,''))
+    if(items.some(s=>!s || /^\s*[/>]/m.test(s))) return {error:'incomplete'}
+    value.brief=items.length===1?items[0]:numbered(items)
   }
   if (typeof value?.brief!=='string' || !value.brief.trim() || /^\s*\//.test(value.brief)) return {error:'incomplete'}
   return render(refine(request,route,value),value.brief.trim())

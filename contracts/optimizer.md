@@ -1,4 +1,6 @@
-# grillSpec RPC v1.6.0
+# grillSpec RPC v1.7.0
+
+Auto 的供应商响应支持用 items 字符串数组代替 brief，仍只发起一次模型调用。客户端收到的 text 保持字符串。多项任务按序编号，单项不强制编号。明确分项丢失或关键限制不匹配时按原文分条，候选模板仍需用户选择。P38、P39 对应多轮对话设计和共享数据与个人状态。
 
 v1.6 密码模式仅允许 owner 访问。客户端从 status 读取已保存词典，通过 Web Crypto 本地加密，passwordExport 仅接收带 DSH-GRILL-2. 前缀的密文 body，返回固定导出目录下的文件路径。导入时由客户端解密，passwordPreview 仅传输预设短语、编号和次数。服务端检查白名单、长度和重复项，保存仍需 importId。密码和派生密钥不经过 RPC。旧版文件与文件夹同步继续使用 v1.5 协议。
 

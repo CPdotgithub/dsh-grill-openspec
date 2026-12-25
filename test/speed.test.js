@@ -14,7 +14,7 @@ test('快速访谈优先于接口设计，保留原文且不等待优化模型',
     const draft='先澄清需求，再设计订单接口'
     const r=await service.optimize({...req,draft,length})
     assert.equal(r.id,'P02')
-    assert.ok(r.text.includes(draft))
+    assert.match(r.text,/1\. 先澄清需求\n2\. 再设计订单接口/)
     assert.match(r.text,/\n\/grill-openspec\n/)
     assert.equal(r.model,undefined)
   }

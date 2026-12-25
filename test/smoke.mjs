@@ -40,7 +40,8 @@ const fixture=`
     prepareCall:async()=>({
       model:{...model,reasoning:{efforts:['off','low','high','max'].map(id=>({id,name:id})),defaultEffort:'high'}},
       stream:async function*(options){
-        const text=JSON.stringify({id:'P24',scope:'back',confidence:'high',brief:'fixture-effort-'+options.reasoningEffort})
+        const multi=options.messages[0].content[0].text.includes('多项示例')
+        const text=JSON.stringify({id:'P24',scope:'back',confidence:'high',...(multi?{items:['优化列表查询','补充性能测试']}:{brief:'fixture-effort-'+options.reasoningEffort})})
         yield {type:'block-start',index:0,blockType:'text'}
         yield {type:'text-delta',index:0,text}
         yield {type:'block-end',index:0,block:{type:'text',text}}
@@ -97,6 +98,11 @@ try {
   const {workspace}=await rpc('workspace/create',{request:{path:project}})
   const {sessionId}=await rpc('session/create',{request:{workspaceId:workspace.workspaceId}})
   const auto={...request,stage:'auto',scope:'auto',draft:'继续开发',sessionId}
+  const catalog=await rpc('catalog',{})
+  assert.deepEqual(catalog.templates.filter(t=>['P38','P39'].includes(t.id)).map(t=>t.title),['多轮对话设计','共享数据与个人状态'])
+  const multi=await rpc('optimize',{request:{...auto,draft:'多项示例 查询要快也要有性能测试',provider:'grill-fixture',model:'session-model',preferFlash:true,length:'standard',effort:'fast'}})
+  assert.match(multi.text,/1\. 优化列表查询\n2\. 补充性能测试/)
+  console.log('DSH Web: generic P38/P39 and numbered model items OK')
   const personal=(action,extra={})=>rpc('personal',{request:{action,...extra}})
   let state=await personal('scan',{sources:['codex']})
   for(let i=0;state.running && i<50;i++){

@@ -1,5 +1,7 @@
 # DeepSeek Flash 思考深度实测
 
+以下结果来自 v1.2 的[原始合成样例](https://github.com/CPdotgithub/dsh-grill-openspec/blob/v1.2.0/benchmark/cases.mjs)。v1.7 更新了 P38、P39 及多事项指令，本文没有重新测量新版耗时。
+
 **日常优化建议使用快速档。** 对于一句话需求，先用本地规则提取范围和意图，再让 Flash 关闭思考完成润色，可以显著缩短等待。需要模型自行消歧时可试低思考。此次高、最大档没有表现出足以抵消延迟的稳定优势。
 
 ## 首轮对照

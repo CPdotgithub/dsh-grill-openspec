@@ -137,6 +137,33 @@ test('Auto 一次模型调用完成改写和语义识别，低把握先选方向
   assert.ok(low.choices.length>1)
   assert.equal((await run(JSON.stringify(envelope),{...auto,scope:'front'})).scope,'front')
 })
+test('模型在一次优化中拆出隐含的独立事项，插件统一编号',async()=>{
+  const request={...auto,draft:'首页要能搜索也要可以导出结果',length:'short'}
+  const llm=fake('stop',JSON.stringify({...envelope,id:'P11',items:['首页增加搜索入口','支持导出搜索结果']}))
+  const result=await generate(llm,request,new AbortController().signal)
+  assert.match(result.text,/1\. 首页增加搜索入口\n2\. 支持导出搜索结果/)
+  assert.equal(llm.calls.length,2)
+  assert.match(llm.calls[1].system,/items 字符串数组/)
+})
+test('原文有编号或限制时，模型漏项或移动约束会回退完整清单',async()=>{
+  const request={...auto,draft:'还有\n1.更新 Web 登录页，不改 API\n2。修复导出失败',length:'standard'}
+  for(const items of [['仅更新 Web 登录页'],['更新 Web 登录页','修复导出失败，不改 API']]){
+    const r=await run(JSON.stringify({...envelope,items,brief:'仅更新 Web 登录页'}),request)
+    assert.match(r.text,/1\. 更新 Web 登录页，不改 API\n2\. 修复导出失败/)
+  }
+})
+test('本地口语、换行、列表与单一任务的边界',async()=>{
+  const render=async draft=>(await generate({},{...auto,draft,template:'P11',model:'',provider:'',length:'standard'},new AbortController().signal)).text
+  assert.match(await render('调整首页，还有导出失败，让后补上测试'),/1\. 调整首页\n2\. 还有导出失败\n3\. 然后补上测试/)
+  assert.match(await render('修复登录\n优化界面\n补充测试'),/1\. 修复登录\n2\. 优化界面\n3\. 补充测试/)
+  assert.match(await render('一是增加导出，二是调整布局'),/1\. 增加导出\n2\. 调整布局/)
+  assert.match(await render('- 增加导出\n- 调整布局'),/1\. 增加导出\n2\. 调整布局/)
+  for(const draft of ['把版本从 1.2.0 升到 1.3.0','优化首页，不改接口','禁止删除，修改数据','按钮改为“保存，然后退出”']){
+    const result=await render(draft)
+    assert.ok(result.includes(draft))
+    assert.doesNotMatch(result,/^1\. /m)
+  }
+})
 test('模型看不到会话或项目原文，不能替换已确定的进度和只读边界',async()=>{
   const llm=fake('stop',JSON.stringify(envelope))
   const ctx={history:[{text:'private-session secret-change',user:true}],
