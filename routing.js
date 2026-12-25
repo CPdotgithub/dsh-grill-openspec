@@ -12,7 +12,7 @@ const lowInfo = /^(?:请|麻烦|帮我|再|就|好[的啊]?|嗯|你)?(?:做一�
 
 function scopeOf(text) {
   if (/全栈|前后端|跨端|联调|full.stack/i.test(text)) return 'full'
-  const front=/前端|页面|界面|组件|交互|浏览器|样式|布局|表单|按钮|弹窗|视口|frontend|\bui\b|react|vue|css/i.test(text)
+  const front=/前端|页面|界面|首页|主页|登录页|详情页|列表页|组件|交互|浏览器|样式|布局|表单|按钮|弹窗|视口|frontend|\bui\b|react|vue|css/i.test(text)
   const back=/后端|服务端|接口|服务层|数据[库表]|索引|事务|鉴权|缓存|服务器|backend|api\b|sql\b/i.test(text)
   if (front && back) return 'full'
   return front ? 'front' : back ? 'back' : null

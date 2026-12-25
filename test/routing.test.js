@@ -11,6 +11,11 @@ import { contextFor, checklist, messages } from '../context.js'
 const auto={draft:'继续开发',scope:'auto',stage:'auto',model:'',provider:'',sessionId:'s'}
 const signal=new AbortController().signal
 const first=(draft,ctx)=>plan({...auto,draft},ctx).choices[0]
+test('多事项覆盖前后端时不将页面任务限定为后端',()=>{
+  assert.equal(first('调整首页，另外修复导出失败，最后补充测试，不改旧接口').scope,'full')
+  assert.equal(first('调整登录页，另外更新后端接口').scope,'full')
+  assert.equal(first('优化详情页样式').scope,'front')
+})
 const change={id:'add-release-notes',total:2,done:1,next:'2.1 后端接口实现',number:'2.1'}
 const other={...change,id:'add-orders',done:2,next:'',number:undefined}
 const changes=[change,other]
