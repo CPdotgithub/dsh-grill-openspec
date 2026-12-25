@@ -21,7 +21,7 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
     }
   }
   vm.runInNewContext(readFileSync(new URL('../client.js',import.meta.url),'utf8'),
-    {window:{__ModuleLoader__:{load(v){loader=v}}},AbortController})
+    {window:{__ModuleLoader__:{load(v){loader=v}}},AbortController,crypto,TextEncoder,TextDecoder,atob,btoa})
   loader.factory(()=>react).apply({slots:{inject:(s,f)=>f(),register:(s,c)=>{entry=c}}})
   entry({useInput:()=>({draft:''})})
   state.length=0
@@ -29,6 +29,9 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
     assert.equal(method,'personal')
     calls.push(request)
     const {action}=request
+    if(action==='status') return {entries:[{phrase:'我希望',count:2,id:'P07'}],active:1}
+    if(action==='passwordExport') return {file:'grill-password-sample.gdict'}
+    if(action==='passwordPreview') return {preview:true,importId:'new',entries:request.entries,allowed:['P02','P07']}
     if(action==='export')return {file:'example.gdict',keyFile:'pair.key',paired:true}
     if(action==='import')return {preview:true,importId:'review',entries:[{phrase:'我希望',id:'P02',count:1}],allowed:['P02']}
     if(action==='connect')return {folder:request.folder}
@@ -54,10 +57,42 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   render().find(n=>n.tag==='select').props.onChange({target:{value:'P07'}})
   await button('保存并启用').onClick()
   assert.equal(calls[1].entries[0].id,'P07')
+  const crypt=async(...values)=>{
+    const nodes=render()
+    const fields=nodes.filter(n=>n.props?.type==='password')
+    assert.equal(fields.length,values.length)
+    fields.forEach((field,i)=>{field.props.ref.current={value:values[i]}})
+    await nodes.find(n=>n.children.includes(values.length===2?'用密码导出':'解密并预览')).props.onClick()
+    assert.ok(fields.every(f=>!f.props.ref.current.value))
+  }
+  const upload=async text=>render().find(n=>n.props?.type==='file').props.onChange({target:{files:[{size:text.length,text:async()=>text}]}})
+  const secret='示范密码-测试-2026'
+  await crypt('short','short')
+  await crypt(secret,'not-equal')
+  assert.equal(calls.length,2)
+  await crypt(secret,secret)
+  const body=calls.at(-1).body
+  assert.match(body,/^DSH-GRILL-2\./)
+  assert.ok(!body.includes('我希望'))
+  await crypt(secret,secret)
+  assert.notEqual(body,calls.at(-1).body)
+  await upload(body)
+  await crypt('not-the-password')
+  assert.equal(calls.at(-1).action,'passwordExport')
+  await upload(body.slice(0,55)+(body[55]==='B'?'C':'B')+body.slice(56))
+  await crypt(secret)
+  assert.equal(calls.at(-1).action,'passwordExport')
+  await upload(body)
+  await crypt(secret)
+  assert.equal(calls.at(-1).action,'passwordPreview')
+  assert.equal(calls.at(-1).entries[0].id,'P07')
+  assert.ok(!JSON.stringify(calls).includes(secret))
+  await button('保存并启用').onClick()
+  assert.equal(calls.at(-1).importId,'new')
   await button('导出加密词典').onClick()
   assert.ok(render().some(n=>n.children.includes('导出文件 · example.gdict')))
-  await render().find(n=>n.props?.type==='file').props.onChange({target:{files:[{size:20,text:async()=>'envelope'}]}})
-  assert.equal(calls.at(-1).body,'envelope')
+  await upload('DSH-GRILL-1.envelope')
+  assert.equal(calls.at(-1).body,'DSH-GRILL-1.envelope')
   await button('保存并启用').onClick()
   assert.equal(calls.at(-1).importId,'review')
   render().find(n=>n.props?.placeholder).props.onChange({target:{value:'/example'}})

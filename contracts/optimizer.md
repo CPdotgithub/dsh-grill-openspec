@@ -1,4 +1,6 @@
-# grillSpec RPC v1.5.0
+# grillSpec RPC v1.6.0
+
+v1.6 密码模式仅允许 owner 访问。客户端从 status 读取已保存词典，通过 Web Crypto 本地加密，passwordExport 仅接收带 DSH-GRILL-2. 前缀的密文 body，返回固定导出目录下的文件路径。导入时由客户端解密，passwordPreview 仅传输预设短语、编号和次数。服务端检查白名单、长度和重复项，保存仍需 importId。密码和派生密钥不经过 RPC。旧版文件与文件夹同步继续使用 v1.5 协议。
 
 P02 在允许时根据会话技能目录追加一条用户可见的 DSH 访谈指令。手动选择访谈只查询技能可用性，不读取历史或项目进度。优化操作不得主动发送消息。preferFlash 与 fast 同时启用时，唯一锁定的访谈或 Auto 短任务可直接本地生成，响应不含 model。
 

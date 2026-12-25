@@ -4,6 +4,7 @@ import { resolve, join } from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
+import {randomBytes,createCipheriv,pbkdf2Sync} from 'node:crypto'
 
 const cli = resolve(process.argv[2] || 'node_modules/@deepseek-ai/dsh/lib/bin.js')
 mkdirSync('.cache',{recursive:true})
@@ -109,6 +110,18 @@ try {
   const transfer=await personal('transferStatus')
   assert.equal(transfer.keyFile,join(home,'grill-pair-v1.key'))
   assert.equal(transfer.folder,'')
+  const salt=randomBytes(16),iv=randomBytes(12)
+  const enc=createCipheriv('aes-256-gcm',pbkdf2Sync(randomBytes(24),salt,600000,32,'sha256'),iv)
+  enc.setAAD(Buffer.from('DSH-GRILL-2.'))
+  const entries=[{phrase:'我希望',id:'P07',count:1}]
+  const portable='DSH-GRILL-2.'+Buffer.concat([salt,iv,enc.update(JSON.stringify(entries)),enc.final(),enc.getAuthTag()]).toString('base64')
+  const exported=await personal('passwordExport',{body:portable})
+  assert.equal(readFileSync(exported.file,'utf8'),portable)
+  assert.equal((await personal('transferStatus')).paired,false)
+  const reviewed=await personal('passwordPreview',{entries})
+  assert.ok(reviewed.preview&&reviewed.importId)
+  assert.equal((await personal('save',{entries,importId:reviewed.importId})).active,1)
+  console.log('DSH Web: password package storage and preview without key OK')
   const backup=await personal('export')
   const body=readFileSync(backup.file,'utf8')
   assert.ok(body.startsWith('DSH-GRILL-1.')&&!body.includes('我希望'))

@@ -11,6 +11,17 @@ The plugin SHALL export only saved vocabulary data in an authenticated encrypted
 - **WHEN** a paired device loads a valid file
 - **THEN** the local dictionary remains active until an explicit save
 
+### Requirement: Password-only migration
+The client SHALL support a portable password-encrypted file without creating a pairing key, persisting the password or sending it to the host.
+
+#### Scenario: Another device
+- **WHEN** the owner opens a valid password file and supplies the correct password
+- **THEN** offer a validated preview and require confirmation before replacing the profile
+
+#### Scenario: Wrong password or tampered file
+- **WHEN** authenticated decryption fails
+- **THEN** do not submit a preview or alter any saved preferences
+
 ### Requirement: Explicit sync
 The plugin SHALL keep sync disconnected by default and require a fresh comparison for each transfer.
 

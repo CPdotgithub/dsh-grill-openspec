@@ -155,7 +155,7 @@ export function dictionary(host,closing,roots,home) {
     if(busy && action!=='status') return {error:'busy'}
     if(controller && !['status','cancel'].includes(action)) return {error:'busy'}
     try {
-      if(['transferStatus','export','import','connect','disconnect','compare','push','pull'].includes(action)){
+      if(['transferStatus','export','import','passwordExport','passwordPreview','connect','disconnect','compare','push','pull'].includes(action)){
         if(preview && !['transferStatus','disconnect'].includes(action)) return {error:'preview'}
         busy=true
         try {

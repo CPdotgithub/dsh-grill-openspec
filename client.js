@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
-    const version='1.5.0'
+    const version='1.6.0'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -96,6 +96,34 @@ window.__ModuleLoader__.load({
     const svg = (d, size=16) => h('svg',{width:size,height:size,viewBox:'0 0 24 24',fill:'none',
       stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d}))
 
+    // Version 2 is self-contained. The password and derived key stay in the UI.
+    const portable='DSH-GRILL-2.'
+    async function passwordFile(password,entries,body) {
+      const encode=s=>new TextEncoder().encode(s)
+      const subtle=globalThis.crypto.subtle
+      let bytes
+      if(body!==undefined){
+        if(!body.startsWith(portable)||body.length>32768) throw Error()
+        const b64=body.slice(portable.length)
+        const raw=atob(b64)
+        if(raw.length<=44||btoa(raw)!==b64) throw Error()
+        bytes=Uint8Array.from(raw,s=>s.charCodeAt(0))
+      }
+      const salt=bytes?bytes.slice(0,16):crypto.getRandomValues(new Uint8Array(16))
+      const iv=bytes?bytes.slice(16,28):crypto.getRandomValues(new Uint8Array(12))
+      const base=await subtle.importKey('raw',encode(password.normalize('NFC')),'PBKDF2',false,['deriveKey'])
+      const key=await subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,
+        {name:'AES-GCM',length:256},false,[bytes?'decrypt':'encrypt'])
+      const algorithm={name:'AES-GCM',iv,additionalData:encode(portable)}
+      const compact=rows=>rows.map(({phrase,id,count})=>({phrase,id,count}))
+      if(bytes){
+        const plain=await subtle.decrypt(algorithm,key,bytes.slice(28))
+        return compact(JSON.parse(new TextDecoder().decode(plain)))
+      }
+      const encrypted=await subtle.encrypt(algorithm,key,encode(JSON.stringify(compact(entries))))
+      return portable+btoa(String.fromCharCode(...salt,...iv,...new Uint8Array(encrypted)))
+    }
+
     function Dictionary({rpc,templates}) {
       const [data,setData]=useState({})
       const [source,setSource]=useState({dsh:false,codex:false})
@@ -105,6 +133,24 @@ window.__ModuleLoader__.load({
       const [link,setLink]=useState({})
       const [path,setPath]=useState('')
       const [pushConfirm,setPushConfirm]=useState(false)
+      const [importBody,setImportBody]=useState('')
+      const pass=useRef(null),repeat=useRef(null)
+      function forget() {
+        if(pass.current) pass.current.value=''
+        if(repeat.current) repeat.current.value=''
+      }
+      async function chooseFile(e){
+        const file=e.target.files?.[0];e.target.value=''
+        if(!file) return
+        forget();setImportBody('');setMessage('')
+        if(file.size>32768) return setMessage('导入文件过大。')
+        try {
+          const body=await file.text()
+          if(body.startsWith(portable)) setImportBody(body)
+          else if(body.startsWith('DSH-GRILL-1.')) await send('import',{body})
+          else setMessage('请选择插件导出的 .gdict 文件。')
+        } catch {setMessage('无法读取导入文件。')}
+      }
       const inflight=useRef(false)
       const names={dsh:'DSH',codex:'Codex'}
       const sources=Object.keys(names).filter(s=>source[s])
@@ -116,6 +162,21 @@ window.__ModuleLoader__.load({
         setBusy(true);setConfirm(false);setPushConfirm(false)
         try {
           const request={action,...params}
+          if(action==='passwordExport'||action==='passwordPreview'){
+            if(!globalThis.crypto?.subtle) return setMessage('密码模式需要 HTTPS 或本机 localhost。')
+            const password=pass.current?.value||''
+            if(!password.trim()) return setMessage('请输入词典密码。')
+            if(action==='passwordExport'){
+              if(password.normalize('NFC').length<8) return setMessage('请设置至少 8 位密码。')
+              if(password!==repeat.current?.value) return setMessage('两次密码不同，请重新确认。')
+              const saved=await rpc('personal',{request:{action:'status'}},new AbortController().signal)
+              if(!saved.active||saved.preview||saved.running) return setMessage('请先完成词典保存。')
+              request.body=await passwordFile(password,saved.entries)
+            } else {
+              try {request.entries=await passwordFile(password,null,importBody)}
+              catch {return setMessage('密码不正确或文件损坏，原词典未改动。')}
+            }
+          }
           if(action==='scan') request.sources=sources
           if(action==='save') {
             request.entries=selected.map(({phrase,id})=>({phrase,id}))
@@ -126,8 +187,14 @@ window.__ModuleLoader__.load({
             setMessage(({owner:'仅 DSH 主机所有者可管理词典。',invalidFile:'格式不支持或文件已损坏。',noKey:'请先把原设备的配对密钥放到下方路径。首台设备请先导出。',wrongKey:'密钥不匹配或文件已损坏，原词典未改动。',folder:'请选择已存在的独立文件夹，填写主机绝对路径。',full:'版本过多，请使用新的空文件夹。',empty:'请先保存词典。',stale:'版本已变化，请重新比较或读取预览。',preview:'请先保存或放弃预览。'})[result.error] || '操作未完成，请重新读取词典。')
             return
           }
+          if(action==='passwordExport'){
+            setLink({...link,file:result.file,download:request.body})
+            setMessage('已导出。只需传送这一个 .gdict 文件。')
+            return
+          }
+          if(action==='passwordPreview') setImportBody('')
           if(['transferStatus','export','connect','disconnect','compare','push'].includes(action)){
-            setLink({...link,versions:undefined,file:undefined,...result})
+            setLink({...link,versions:undefined,file:undefined,download:undefined,...result})
             if(result.folder!==undefined) setPath(result.folder)
             setMessage(({connect:'已设置。点击比较版本后选择同步方向。',disconnect:'已断开，原文件仍保留。',push:'已写入加密版本。请在另一端比较并拉取。',export:'已导出到主机。密钥请另行传送。'})[action]||'')
             return
@@ -136,7 +203,7 @@ window.__ModuleLoader__.load({
           setData(result)
           setMessage(result.problem?'分析已停止，原词典未改变。':action==='save'?'已保存，Auto 将使用这些偏好。':action==='clear'?'本配置的词典已清空。':'')
         } catch {setMessage('连接失败，请重新打开词典。');setData(old=>({...old,running:false}))}
-        finally {inflight.current=false;setBusy(false)}
+        finally {if(action.startsWith('password')) forget();inflight.current=false;setBusy(false)}
       }
       useLayoutEffect(()=>{
         if(!data.running) return
@@ -156,18 +223,23 @@ window.__ModuleLoader__.load({
         h('div',{'aria-live':'polite'},Object.entries(data.progress||{}).map(([key,s])=>h('div',{key},
           h('p',null,names[key]+' · '+(s.total?s.files+'/'+s.total+' 个文件 · '+s.messages+' 条短消息 · 排除 '+s.excluded+' · 未读完 '+s.skipped:data.running?'正在查找记录…':'没有找到可读取的记录')),
           data.running && !!s.total && h('progress',{max:s.total,value:s.files,'aria-label':names[key]+' 分析进度'})))),
-        !data.running && !data.preview && h('details',{className:'gso-transfer',onToggle:e=>{if(e.currentTarget.open)send('transferStatus')}},
+        message && h('p',{role:'status'},message),
+        !data.running && !data.preview && h('details',{className:'gso-transfer',onToggle:e=>{if(!e.currentTarget.open)forget()}},
           h('summary',null,'加密导入导出与私有同步'),
-          h('p',null,'仅传输已保存的词典。密钥请单独离线传送，勿放进同步目录。'),
-          !!data.active && transferButton('导出加密词典',()=>send('export')),
+          h('p',null,'跨设备只需一个文件和密码。忘记密码无法恢复，请妥善保管。'),
+          h('label',null,'导入 .gdict 文件',h('input',{type:'file',accept:'.gdict',disabled:busy,onChange:chooseFile})),
+          (!!importBody || !!data.active) && h('label',null,importBody?'输入导出时的密码':'设置导出密码（至少 8 位）',
+            h('input',{type:'password',ref:pass,maxLength:256,autoComplete:'off',disabled:busy})),
+          importBody ? h('div',null,transferButton('解密并预览',()=>send('passwordPreview')),
+            transferButton('取消导入',()=>{forget();setImportBody('');setMessage('')})) :
+            !!data.active && h('div',null,h('label',null,'确认导出密码',h('input',{type:'password',ref:repeat,maxLength:256,autoComplete:'off',disabled:busy})),
+              transferButton('用密码导出',()=>send('passwordExport'))),
           link.file && h('p',null,'导出文件 · '+link.file),
+          link.download && h('a',{download:'grill-password.gdict',href:'data:application/octet-stream;base64,'+btoa(link.download)},'下载到当前设备'),
+          h('details',{onToggle:e=>{if(e.currentTarget.open)send('transferStatus')}},
+          h('summary',null,'高级 · 旧版密钥与目录同步'),
+          !!data.active && transferButton('导出加密词典',()=>send('export')),
           link.keyFile && h('p',null,(link.paired?'配对密钥 · ':'接收密钥请放到 · ')+link.keyFile),
-          h('label',null,'导入 .gdict 文件',h('input',{type:'file',accept:'.gdict',disabled:busy,onChange:async e=>{
-            const file=e.target.files?.[0];e.target.value=''
-            if(!file) return
-            if(file.size>32768) return setMessage('导入文件过大。')
-            try {await send('import',{body:await file.text()})} catch {setMessage('无法读取导入文件。')}
-          }})),
           h('p',null,'按需同步 · 仅点击时操作主机目录，不登录网盘。可使用移动硬盘或私有同步文件夹。'),
           link.folder ? h('div',null,h('p',null,link.folder),
             transferButton('比较版本',()=>send('compare')),transferButton('断开目录',()=>send('disconnect'))) :
@@ -178,7 +250,7 @@ window.__ModuleLoader__.load({
             !link.same && link.versions.map(v=>h('div',{key:v.id},h('p',null,new Date(v.at).toLocaleString()+' · '+v.size+' 条 · '+v.id.slice(0,6)),
               transferButton('拉取预览',()=>send('pull',{revision:link.revision,version:v.id})))),
             !link.same && !!data.active && transferButton(pushConfirm?'确认以本机为准':'推送本机版本',()=>pushConfirm?send('push',{revision:link.revision}):setPushConfirm(true)),
-            pushConfirm && transferButton('取消推送',()=>setPushConfirm(false)))),
+            pushConfirm && transferButton('取消推送',()=>setPushConfirm(false))))),
         !data.running && data.preview && h('p',null,data.importId?'导入预览 · 保存将替换本机词典，放弃则保持原样。':entries.length?'预览 · 数字为命中消息数。可纠正模板或忽略。保存将替换本配置的原词典。':'没有匹配的常用说法，原词典未改变。'),
         !data.running && !!entries.length && h('div',{className:'gso-pairs'},entries.map((e,i)=>
           h('label',{key:e.phrase},e.phrase+' × '+e.count,h('select',{value:e.id,onChange:event=>setData({...data,entries:entries.map((v,j)=>i===j?{...v,id:event.target.value}:v)})},
@@ -186,8 +258,7 @@ window.__ModuleLoader__.load({
         !data.running && !!entries.length && h('button',{type:'button',disabled:busy||!selected.length,onClick:()=>send('save')},'保存并启用'),
         !data.running && data.preview && h('button',{type:'button',disabled:busy,onClick:()=>send('discard')},'放弃预览'),
         !data.running && !!data.active && h('button',{type:'button',disabled:busy,onClick:()=>confirm?send('clear'):setConfirm(true)},confirm?'确认清空并停用':'清空词典'),
-        confirm && h('button',{type:'button',onClick:()=>setConfirm(false)},'取消'),
-        message && h('p',{role:'status'},message))
+        confirm && h('button',{type:'button',onClick:()=>setConfirm(false)},'取消'))
     }
 
     function Optimizer({useInput, inputActions, locked, rpc, sessionModel, sessionId}) {
@@ -349,7 +420,7 @@ window.__ModuleLoader__.load({
         undo && input.draft === undo.next && h('button',{type:'button',title:'撤销优化','aria-label':'撤销优化',disabled:busy || locked,
           onClick:()=>{ if (replace(input,undo.original)) {setUndo(null);setNote('')} else setNote('草稿已变化，未撤销。') }},svg('M4 10h10a6 6 0 0 1 0 12M4 10l6-6m-6 6 6 6')),
         note && h('span',{className:'gso-note',role:'status',onClick:()=>setNote('')},note),
-        h('dialog',{ref:dialog,'aria-label':pending?'选择优化方向':'提示词优化设置',onKeyDown:e=>e.stopPropagation(),onClose:()=>{catalog.current?.abort();setPending(null)}},
+        h('dialog',{ref:dialog,'aria-label':pending?'选择优化方向':'提示词优化设置',onKeyDown:e=>e.stopPropagation(),onClose:e=>{for(const field of e.currentTarget.querySelectorAll('input[type=password]'))field.value='';catalog.current?.abort();setPending(null)}},
           h('header',null,pending?'选择优化方向':'提示词优化',h('button',{type:'button','aria-label':'关闭',onClick:()=>dialog.current.close()},svg('m6 6 12 12M6 18 18 6'))),
           pending ? h('div',null,
             h('p',null,pending.fallback?'模型等待超时。可使用下方本地模板，关闭保留原文。':'有多个可能的方向。选择一项回填，关闭保留原文。'),

@@ -107,12 +107,24 @@ export function transfer(dir,valid,home=resolve(process.env.DSH_HOME||join(homed
       return {folder:''}
     }
     if(action==='transferStatus') return {folder:await location(),keyFile,paired:!!await key().catch(()=>null)}
-    if(action==='export') {
+    if(action==='passwordPreview'){
+      const rows=input.entries
+      requireThat(valid(rows)&&rows.length>0&&new Set(rows.map(e=>e.phrase)).size===rows.length)
+      return {incoming:compact(rows)}
+    }
+    if(action==='export'||action==='passwordExport') {
       requireThat(current.length>0,'empty')
-      const secret=await key(true)
       const dest=join(home,'grill-exports')
       await mkdir(dest,{recursive:true,mode:0o700})
       requireThat((await lstat(dest)).isDirectory(),'folder')
+      if(action==='passwordExport'){
+        const body=input.body
+        requireThat(typeof body==='string' && body.length<=32768 && /^DSH-GRILL-2\.[A-Za-z0-9+/]{60,}={0,2}$/.test(body))
+        const file=join(dest,'grill-password-'+fresh()+'.gdict')
+        await writeFile(file,body,{flag:'wx',mode:0o600})
+        return {file}
+      }
+      const secret=await key(true)
       const file=await write(dest,{version:1,id:fresh(),at:Date.now(),parents:[],entries:compact(current)},secret)
       return {file,keyFile,paired:true}
     }
