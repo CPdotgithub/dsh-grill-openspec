@@ -1,5 +1,6 @@
 import { templates, defaults, labels, options } from './templates.js'
 import {personalMatch} from './personal.js'
+import {asksAboutExamples} from './intent.js'
 
 const priority = [
   44,43,38,39,40,41,32,9,10,4,3,8,6,7,26,28,29,31,36,35,33,30,16,24,22,34,25,23,
@@ -25,10 +26,12 @@ export function skipInterview(text) {
   return /(?:不要|无需|不用|跳过|禁止|别)(?:再|先|自动|调用|使用|做|进行|启动|开启|需求|\s)*(?:grill|访谈|澄清|问我|追问)|(?:没有|未能|无法|没能|没)(?:自动|调用|加载|触发|\s)*grill/i.test(text)
 }
 function matches(text) {
-  const explicit=text.match(/\bP(0[1-9]|[1-3]\d|4[0-4])\b/i)?.[0]?.toUpperCase()
+  if (asksAboutExamples(text)) return ['P33']
+  const explicit=text.replace(/\bP\d\d\s*[-–—~至]\s*P\d\d\b/gi,'').match(/\bP(0[1-9]|[1-3]\d|4[0-4])\b/i)?.[0]?.toUpperCase()
   if (explicit) return [explicit]
   const skip=skipInterview(text)
   const t=text.replace(/\s/g,'').replaceAll('让后','然后')
+  if (/做一[套个].*(插件|应用|系统|工具).*(要求实现|需要实现)/.test(t) && !/先.{0,6}(访谈|澄清|追问)/.test(t)) return ['P27']
   if (/梳理.{0,12}(现有|已有|当前|已实现|现在|现状).{0,10}(功能|需求)|盘点.{0,8}功能/.test(t)) return ['P01']
   if (/方案调研|技术调研|调研.{0,12}(方案|选型|技术|竞品)|对比.{0,12}方案|有没有.{0,8}(成熟|更好).{0,5}方案|^调研(一下)?[。！]?$/.test(t)) return ['P03']
   if (!skip && /(?:梳理|理清|捋清|聊聊|捋一捋).{0,12}(需求|功能)|(?:需求|功能)梳理|理清思路/.test(t) && !/不要梳理|不用梳理|现有代码/.test(t)) return ['P02']
@@ -140,7 +143,7 @@ export function modelGuide(route) {
   const hints=route.choices.slice(0,4).map(c=>c.id+'/'+c.scope).join('、')
   return [
     '同时识别开发意图并改写。候选为 '+hints+'。'+(progress?'已勾选/总数 '+progress+'。':''),
-    route.locked ? '固定使用 '+primary.id+' '+primary.title+'。' : '按语义选择最合适的模板。不要将模糊输入当成实施、部署或归档许可。',
+    route.locked ? '分类已确定，不把分类和范围写入正文。' : '按语义选择最合适的模板。不要将模糊输入当成实施、部署或归档许可。',
     '仅返回 JSON 对象 {"id":"'+primary.id+'","scope":"'+primary.scope+'","confidence":"high","brief":"任务正文"}。scope 取 front、back 或 full，无法确定模板时 confidence 用 low。brief 只写用户任务，不含候选、分类或模板流程。',
     '若有多件独立事项，将 brief 替换为 items 字符串数组，顺序与原文一致，每项一条、不含编号，由插件统一编号。候选模板只代表主要方向，不得丢弃其它事项。',
     route.locked ? '' : options.map(t=>t.id+' '+t.title).join('；')

@@ -5,6 +5,7 @@ import { options, labels, templates } from './templates.js'
 import { readFileSync } from 'node:fs'
 import { updater } from './updates.js'
 import { dictionary } from './personal.js'
+import { changedIntent, intentOf, cleanSpeech } from './intent.js'
 
 export const name = 'dsh-grill-openspec'
 export const inject = ['typert', 'llm', 'workspaceRegistry', 'sessions', 'profileContext', 'pluginManager']
@@ -35,10 +36,17 @@ export function selectEffort(mode, info, request) {
 function output(route,brief,request,meta={}) {
   if(brief===request.draft){
     const parts=taskParts(brief)
-    if(parts.length) brief=numbered(parts)
+    if(parts.length) brief=numbered(parts.map(cleanSpeech))
   }
-  const choices=route.choices.map(choice=>({...choice,...meta,text:compose({...choice,length:request.length},brief)+
+  const inferred=request.scope==='auto'
+  const automatic=request.stage==='auto' && !request.template
+  const neutral=automatic && intentOf(request.draft)
+  const multi=taskParts(brief).length>1
+  const choices=route.choices.map(choice=>({...choice,...meta,text:compose({...choice,length:request.length,inferred,neutral,
+    compound:multi && (choice.id==='P27' || automatic && !['grill','verify','diagnose','explore','release','archive'].includes(choice.stage))},brief)+
     (choice.sequence?'\nP33 验收 → P35 发布：仅在指定测试通过、目标明确且已获发布授权后继续。失败立即停止并报告，保留回退路径。':'')}))
+  if(neutral && choices.length>1 && choices.every(c=>c.text===choices[0].text && !c.status))
+    return {...choices[0],reason:meta.reason || '按原意整理，不追加模板步骤'}
   return choices.length===1 ? choices[0] : {choices}
 }
 
@@ -87,9 +95,11 @@ export async function generate(llm, request, signal, context={}) {
     const originalItems=taskParts(draft)
     const items=taskParts(text)
     if(originalItems.length && (items.length!==originalItems.length ||
-        originalItems.some((part,i)=>needsOriginal(part,items[i]) ||
-          /不要|不能|禁止|不得|不改|仅限|只读|通过后|成功后|确认后|除非|必须|仅在|未经|暂不|不允许/.test(part) && !items[i].includes(part))))
+        originalItems.some((part,i)=>needsOriginal(part,items[i]) || changedIntent(part,items[i],true))))
       return output(route,draft,request,{...meta,reason:'保留原事项及限制，按原顺序分条'})
+    if(!originalItems.length && (request.length || items.length) && (changedIntent(draft,items.length?items.join('，'):text,!!items.length) ||
+       (items.length && /通过后|成功后|确认后|除非|如果|才能|仅在|禁止|不得|不要|不能/.test(draft))))
+      return output(route,draft,request,{...meta,reason:'为保留原文语气与约束，沿用原文'})
     if(items.length) text=numbered(items)
     // A model rewrite must not introduce DSH skill gestures.
     const gestures=s=>new Set(s.match(/(?<!\S)\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)/g))
@@ -104,9 +114,11 @@ export async function generate(llm, request, signal, context={}) {
   }
   signal.throwIfAborted()
   let answer = '', finish
+  const parts=taskParts(draft)
+  const layout=parts.length ? '\n原文初步识别为 '+parts.length+' 项。保持这些分界及原顺序，尽量沿用原词，仅修正明显口误和标点。不要合并或遗漏末尾的疑问与要求。' : ''
   for await (const chunk of call.stream({
-    ...call.config, system: instructions(auto ? request : {...primary,length:request.length})+'\n'+
-      (auto ? modelGuide(route) : '只输出改写后的任务正文，勿重复以下模板。'+templates[primary.id].guide), signal, purpose: 'grill-openspec',
+    ...call.config, system: instructions({...request,stage:'auto',scope:'auto'})+'\n'+
+      (auto ? modelGuide(route) : '只输出整理后的任务正文，不补充模板流程。')+layout, signal, purpose: 'grill-openspec',
     messages: [{ role: 'user', content: [{ type: 'text', text: draft }] }]
   })) {
     signal.throwIfAborted()
@@ -123,9 +135,10 @@ export async function generate(llm, request, signal, context={}) {
     if (/^\s*[{\x60\[]/.test(answer)) return {error:'incomplete'}
     return render(route,answer.trim())
   }
-  if(Array.isArray(value?.items) && value.items.length){
-    if(!value.items.every(s=>typeof s==='string')) return {error:'incomplete'}
-    const items=value.items.map(s=>s.trim().replace(/^(?:\d{1,2}[.、。)](?!\d)|[-*•]\s)\s*/,''))
+  const list=value?.items ?? (Array.isArray(value?.brief)?value.brief:undefined)
+  if(list!==undefined){
+    if(!Array.isArray(list) || !list.length || !list.every(s=>typeof s==='string')) return {error:'incomplete'}
+    const items=list.map(s=>s.trim().replace(/^(?:\d{1,3}[.、。)](?!\d)|[-*•]\s)\s*/,''))
     if(items.some(s=>!s || /^\s*[/>]/m.test(s))) return {error:'incomplete'}
     value.brief=items.length===1?items[0]:numbered(items)
   }
@@ -135,7 +148,8 @@ export async function generate(llm, request, signal, context={}) {
 
 export async function attachInterview(result,host,invocation,request,signal) {
   const interviews=(result.choices || [result]).filter(c=>c.id==='P02' && !c.readOnly)
-  if (!interviews.length || skipInterview(request.draft) || /(?:^|\s)\/grill-(?:openspec|with-docs)(?=\s|$)/.test(request.draft)) return result
+  if (!interviews.length || (request.stage==='auto' && !request.template && intentOf(request.draft)) ||
+      skipInterview(request.draft) || /(?:^|\s)\/grill-(?:openspec|with-docs)(?=\s|$)/.test(request.draft)) return result
   let skill='grill-openspec'
   if (host?.skills && invocation?.peer?.principal?.kind==='owner' && request.sessionId && request.context!==false) {
     const cwd=host.workspaceRegistry?.list().find(w=>w.sessionIds.includes(request.sessionId))?.path

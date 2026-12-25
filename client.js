@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
-    const version='1.7.1'
+    const version='1.8.0'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -45,6 +45,7 @@ window.__ModuleLoader__.load({
         template: /^P(0[1-9]|[1-3]\d|4[0-4])$/.test(p?.template) ? p.template : '',
         context: p?.context!==false,
         autoCheck:p?.autoCheck!==false,
+        preview:p?.preview===true,
         route: typeof route === 'string' ? route : 'flash',
         effort: Object.hasOwn(efforts,p?.effort) ? p.effort : 'fast',
         length: Object.hasOwn(lengths,p?.length) ? p.length : 'standard'
@@ -61,6 +62,10 @@ window.__ModuleLoader__.load({
     .gso .gso-more{padding:0 4px}
     .gso dialog{box-sizing:border-box;width:min(370px,92vw);max-height:86vh;overflow:auto;padding:21px;margin:auto;background:var(--dsw-alias-bg-base,Canvas);color:var(--dsw-alias-label-primary,CanvasText);border:1px solid #8884;border-radius:18px;box-shadow:0 12px 70px #0003;line-height:1.55;text-align:left;white-space:normal}
     .gso dialog::backdrop{background:#10182744}
+    .gso dialog.gso-review{width:min(650px,94vw)}
+    .gso-review .gso-source,.gso-review textarea{box-sizing:border-box;width:100%;padding:10px;white-space:pre-wrap;overflow-wrap:anywhere;background:transparent;color:inherit;border:1px solid #8885;border-radius:8px;font:inherit;line-height:1.55}
+    .gso-review .gso-source{max-height:18vh;overflow:auto;margin-top:5px}
+    .gso-review textarea{height:32vh;resize:vertical}
     .gso header{display:flex;justify-content:space-between;align-items:center;font-size:16px;font-weight:600}
     .gso label{display:grid;gap:6px;margin-top:15px;font-size:13px}
     .gso select{font:inherit;padding:8px;border:1px solid #8886;border-radius:8px;width:100%;min-width:0;color:inherit;background:transparent}
@@ -357,6 +362,10 @@ window.__ModuleLoader__.load({
         setUndo({original:before.draft,next:result.text,id:result.id,summary})
         if (summary) setNote(summary)
       }
+      function review(before,result) {
+        if (!prefs.preview) return accept(before,result)
+        setPending({before,result,edited:result.text})
+      }
       async function optimize() {
         if (active.current) {
           active.current.abort()
@@ -391,7 +400,7 @@ window.__ModuleLoader__.load({
           if (current.current.input.draftRev!==input.draftRev) return setNote('草稿已变化，未覆盖新内容。')
           if (result.choices?.length) return setPending({before:input,choices:result.choices,fallback:result.fallback})
           if (!result.text) return setNote(errors[result.error] || errors.failed)
-          accept(input,result)
+          review(input,result)
         } catch { if (!c.signal.aborted) setNote(errors.failed) }
         finally {
           if (active.current === c && !c.signal.aborted) {
@@ -408,6 +417,7 @@ window.__ModuleLoader__.load({
       const caption=undo?.id || prefs.template || (auto ? 'Auto' : '')
       if (!Object.hasOwn(routes,prefs.route)) routes[prefs.route] = '已选模型 · 暂未加载'
       const title = busy ? '取消优化' : '优化提示词'
+      const panelTitle=pending?.result?'优化前后对比':pending?'选择优化方向':'提示词优化设置'
       return h('div',{className:'gso'},
         h('style',null,css),
         h('button',{className:'gso-opt',type:'button','aria-label':title,disabled:locked && !busy,
@@ -420,12 +430,19 @@ window.__ModuleLoader__.load({
         undo && input.draft === undo.next && h('button',{type:'button',title:'撤销优化','aria-label':'撤销优化',disabled:busy || locked,
           onClick:()=>{ if (replace(input,undo.original)) {setUndo(null);setNote('')} else setNote('草稿已变化，未撤销。') }},svg('M4 10h10a6 6 0 0 1 0 12M4 10l6-6m-6 6 6 6')),
         note && h('span',{className:'gso-note',role:'status',onClick:()=>setNote('')},note),
-        h('dialog',{ref:dialog,'aria-label':pending?'选择优化方向':'提示词优化设置',onKeyDown:e=>e.stopPropagation(),onClose:e=>{for(const field of e.currentTarget.querySelectorAll('input[type=password]'))field.value='';catalog.current?.abort();setPending(null)}},
-          h('header',null,pending?'选择优化方向':'提示词优化',h('button',{type:'button','aria-label':'关闭',onClick:()=>dialog.current.close()},svg('m6 6 12 12M6 18 18 6'))),
+        h('dialog',{ref:dialog,className:pending?.result?'gso-review':undefined,'aria-label':panelTitle,onKeyDown:e=>e.stopPropagation(),onClose:e=>{for(const field of e.currentTarget.querySelectorAll('input[type=password]'))field.value='';catalog.current?.abort();setPending(null)}},
+          h('header',null,panelTitle,h('button',{type:'button','aria-label':'关闭',onClick:()=>dialog.current.close()},svg('m6 6 12 12M6 18 18 6'))),
+          pending?.result ? h('div',null,
+            h('p',null,pending.result.reason),
+            h('strong',null,'原文'),h('div',{className:'gso-source'},pending.before.draft),
+            h('label',null,'优化稿 · 可编辑',h('textarea',{value:pending.edited,onChange:e=>setPending({...pending,edited:e.target.value})})),
+            h('button',{type:'button',onClick:()=>dialog.current.close()},'保留原文'),
+            h('button',{type:'button',className:'gso-done',disabled:!pending.edited.trim() || locked,
+              onClick:()=>accept(pending.before,{...pending.result,text:pending.edited})},'采用优化稿')) :
           pending ? h('div',null,
-            h('p',null,pending.fallback?'模型等待超时。可使用下方本地模板，关闭保留原文。':'有多个可能的方向。选择一项回填，关闭保留原文。'),
+            h('p',null,(pending.fallback?'模型等待超时，可使用本地模板。':'有多个可能的方向。')+(prefs.preview?'选择一项预览，关闭保留原文。':'选择一项回填，关闭保留原文。')),
             pending.choices.map((item,i)=>h('button',{type:'button',key:i,className:'gso-choice',
-              onClick:()=>accept(pending.before,item)},h('strong',null,item.label),h('small',null,item.title+' · '+(item.status || item.reason))))) :
+              onClick:()=>review(pending.before,item)},h('strong',null,item.label),h('small',null,item.title+' · '+(item.status || item.reason))))) :
           h('div',null,
           panelField('工作阶段',stages,prefs.stage,stage=>change({stage,template:''})),
           panelField('提示词模板',templates,prefs.template,template=>change({template,stage:library.templates.find(t=>t.id===template)?.stage || 'auto'})),
@@ -434,6 +451,7 @@ window.__ModuleLoader__.load({
           prefs.route==='flash' && h('p',null,'优先使用当前供应商的 DeepSeek Flash。没有 Flash 时使用会话模型，不影响主对话。'),
           prefs.route!=='local' && panelField('优化思考深度',efforts,prefs.effort,effort=>change({effort})),
           panelField('提示词长度',lengths,prefs.length,length=>change({length})),
+          h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.preview,onChange:e=>change({preview:e.target.checked})}),'回填前预览并编辑优化稿'),
           auto && h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.context,onChange:e=>change({context:e.target.checked})}),'参考当前会话和 OpenSpec 进度'),
           auto && prefs.context && h('p',null,'点击优化时在主机分析近期消息和任务。只向优化模型提供分类线索及进度计数，不附带历史或文件原文。'),
           hint && h('p',{role:'status'},hint),

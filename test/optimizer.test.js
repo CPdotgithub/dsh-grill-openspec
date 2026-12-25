@@ -201,10 +201,54 @@ test('默认和从 1.0 升级都启用 Auto，保留模型及用户新设置',()
     entry({useInput:()=>({draft:''})})
     return JSON.parse(JSON.stringify(first))
   }
-  const base={stage:'auto',scope:'auto',context:true,route:'flash',template:'',effort:'fast',length:'standard',autoCheck:true}
+  const base={stage:'auto',scope:'auto',context:true,route:'flash',template:'',effort:'fast',length:'standard',autoCheck:true,preview:false}
   assert.deepEqual(prefs({}),base)
   assert.deepEqual(prefs({1:{route:'local',stage:'fix',scope:'back'}}),{...base,route:'local'})
   assert.deepEqual(prefs({2:{route:'session'}}),{...base,route:'session'})
   const manual={...base,stage:'fix',template:'P30',context:false}
   assert.deepEqual(prefs({2:manual}),manual)
+})
+
+test('brief 数组与 items 经过同一检查，拒绝空项、嵌套、命令及引用',async()=>{
+  const request={...auto,draft:'修复商品排序，另外补充筛选测试',length:'standard'}
+  for(const key of ['brief','items']){
+    const answer=await run(JSON.stringify({...envelope,[key]:['1. 修复商品排序。','2. 另外补充筛选测试。']}),request)
+    assert.match(answer.text,/1\. 修复商品排序。\n2\. 另外补充筛选测试。/)
+    for(const invalid of [[],[''],[{}],[['x']],['1. /command'],['x\n> 引用']])
+      assert.equal((await run(JSON.stringify({...envelope,[key]:invalid}),request)).error,'incomplete')
+  }
+})
+test('同样条数也不得换序、移动条件、遗漏同一条内的动作或捏造范围',async()=>{
+  for(const [draft,items,expected] of [
+    ['新增收藏，补充搜索测试',['补充搜索测试','新增收藏'],'1. 新增收藏'],
+    ['整理报表，测试通过后发布并通知团队',['整理报表','发布并通知团队'],'测试通过后发布并通知团队'],
+    ['新增收藏和分享，调整工具栏',['新增收藏','调整工具栏'],'新增收藏和分享'],
+    ['整理报表，补充汇总',['整理报表，范围为后端','补充汇总'],'1. 整理报表\n2. 补充汇总'],
+    ['验证通过后部署并通知值班人员',['验证通过后部署','通知值班人员'],'验证通过后部署并通知值班人员']
+  ]){
+    const r=await run(JSON.stringify({...envelope,items}),{...auto,draft,length:'standard',template:undefined})
+    for(const result of r.choices||[r]){
+      assert.match(result.reason,/保留/)
+      assert.ok(result.text.includes(expected))
+    }
+  }
+})
+test('自动分类不改变提问、偏好、疑似故障和不执行边界',async()=>{
+  for(const [draft,brief,expected] of [
+    ['你是否验证了交互？还是希望简单些','请确认是否偏好简单交互','还是希望简单些'],
+    ['好像未保存 而且打开很慢','修复未保存问题','好像未保存'],
+    ['我说部署和归档能识别吗？','这些都归类为 P35 吗？','我说部署和归档能识别吗？'],
+    ['暂不接入外部服务，只准备离线功能','创建提案并连接外部服务','暂不接入外部服务']
+  ]){
+    const r=await run(JSON.stringify({...envelope,brief}),{...auto,draft,length:'standard'})
+    assert.ok(r.text.includes(expected))
+    assert.doesNotMatch(r.text,/P35|限定后端|创建提案|仅规划获准|仅访谈|修复未保存/)
+  }
+})
+test('编号范围属于正文，发布条件与动作绑定，自动范围不变成强制范围',async()=>{
+  const draft='按建议实现模板 P02–P12，支持手动选择，测试通过后更新界面，同时发布，最后通知团队'
+  const r=await generate({},{...auto,draft,length:'standard',provider:'',model:''},AbortSignal.timeout(1000))
+  assert.equal(r.id,'P27')
+  assert.match(r.text,/测试通过后更新界面，同时发布，最后通知团队/)
+  assert.doesNotMatch(r.text,/限定前端|只完成指定的一项/)
 })

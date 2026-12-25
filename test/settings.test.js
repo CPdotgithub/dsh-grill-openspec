@@ -107,3 +107,62 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   await button('确认清空并停用').onClick()
   assert.equal(calls.at(-1).action,'clear')
 })
+
+test('预览开关、编辑、保留原文、版本冲突和撤销不重复请求模型',async()=>{
+  let loader,entry,pos=0,dialog,stored,calls=0
+  const slots=[],writes=[]
+  const input={draft:'检查表格，补充测试',draftRev:1,occurrences:[],phase:'plain'}
+  const react={
+    createElement(tag,props,...children){
+      if(typeof tag==='function') return tag.name==='Dictionary'?null:tag(props)
+      if(tag==='dialog'){
+        dialog={open:true,showModal(){},querySelectorAll:()=>[],close:()=>props.onClose({currentTarget:dialog})}
+        props.ref.current=dialog
+      }
+      return {tag,props,children:children.flat()}
+    },
+    useLayoutEffect(){},
+    useRef(initial){const i=pos++;return slots[i]??={current:initial}},
+    useState(initial){const i=pos++;if(!(i in slots))slots[i]=typeof initial==='function'?initial():initial
+      return [slots[i],v=>{slots[i]=v}]}
+  }
+  vm.runInNewContext(readFileSync(new URL('../client.js',import.meta.url),'utf8'),{
+    window:{__ModuleLoader__:{load(v){loader=v}}},AbortController,
+    localStorage:{getItem:()=>null,setItem:(_,value)=>{stored=JSON.parse(value)}}
+  })
+  loader.factory(()=>react).apply({slots:{inject:(s,f)=>f(),register:(s,c)=>{entry=c}}})
+  const props={sessionId:'demo',useInput:()=>({...input}),sessionModel:()=>({provider:'a',model:'b'}),
+    inputActions:{insertText(value){writes.push(value);input.draft=value;input.draftRev++;return true}},
+    rpc:async method=>{
+      if(method==='catalog') return {models:[]}
+      assert.equal(method,'optimize')
+      calls++
+      return {text:'整理后的示例',id:'P33'}
+    }}
+  function find(pred){
+    pos=0
+    const nodes=[]
+    function walk(n){if(n?.tag){nodes.push(n);n.children.forEach(walk)}}
+    walk(entry(props))
+    return nodes.find(pred)
+  }
+  const button=name=>find(n=>n.tag==='button'&&(n.props['aria-label']===name||n.children.includes(name))).props
+  await button('优化设置').onClick()
+  find(n=>n.children.includes('回填前预览并编辑优化稿')).children[0].props.onChange({target:{checked:true}})
+  assert.equal(stored.preview,true)
+  assert.ok(!JSON.stringify(stored).includes(input.draft))
+  button('完成').onClick()
+  await button('优化提示词').onClick()
+  assert.equal(find(n=>n.tag==='textarea').props.value,'整理后的示例')
+  button('保留原文').onClick()
+  await button('优化提示词').onClick()
+  input.draftRev++
+  button('采用优化稿').onClick()
+  assert.deepEqual(writes,[])
+  await button('优化提示词').onClick()
+  find(n=>n.tag==='textarea').props.onChange({target:{value:'手工修订'}})
+  button('采用优化稿').onClick()
+  button('撤销优化').onClick()
+  assert.deepEqual(writes,['手工修订','检查表格，补充测试'])
+  assert.equal(calls,3)
+})
