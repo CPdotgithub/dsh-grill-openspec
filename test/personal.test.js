@@ -92,3 +92,91 @@ test('多阶段任务不跳过实施和验证，保留禁止项、手动选择�
   assert.equal(plan({...base,draft:'好的'},ctx).choices.length,2)
   assert.equal((await createService({}).service.optimize({...base,draft:'算了，不用了'})).error,'cancelled')
 })
+
+function analysisModel(efforts,answer='["P09"]') {
+  const calls=[]
+  const llm={
+    listProviders:()=>[{id:'demo'}],listModels:()=>[{id:'flash'}],
+    prepareCall:async(config,signal,configure)=>{
+      const next=configure(config,{reasoning:{efforts:efforts.map(id=>({id}))}})
+      return {config:next,async *stream(options){
+        calls.push(options)
+        yield {type:'block-end',block:{type:'reasoning',text:'skip'}}
+        yield {type:'block-end',block:{type:'text',text:answer}}
+        yield {type:'finish',reason:{kind:'stop'}}
+      }}
+    }
+  }
+  return {calls,llm}
+}
+const online={action:'scan',sources:['codex'],refinement:{provider:'demo',model:'flash'},effort:'off'}
+async function finishScan(d,request=online){
+  let data=await d.request(owner,request)
+  for(let i=0;data.running&&i<100;i++){
+    await new Promise(r=>setTimeout(r,5))
+    data=await d.request(owner,{action:'status'})
+  }
+  assert.equal(data.running,false)
+  return data
+}
+test('历史提炼使用模型最高档，不发送会话原文、文件名或来源，不影响已保存纠正',async t=>{
+  const {host,roots}=await setup(t)
+  const {llm,calls}=analysisModel(['low','max','off','high'])
+  const d=dictionary(host,signal,roots,undefined,llm)
+  assert.equal((await d.request({},online)).error,'owner')
+  assert.equal((await d.request(owner,{...online,refinement:{}})).error,'invalid')
+  const data=await finishScan(d)
+  assert.equal(data.analysis.effort,'max')
+  assert.equal(data.entries[0].id,'P02')
+  assert.equal(data.entries[0].basis,'default')
+  assert.equal(data.active,0)
+  assert.equal(calls.length,1)
+  assert.equal(calls[0].reasoningEffort,'max')
+  assert.deepEqual(JSON.parse(calls[0].messages[0].content[0].text),[{phrase:'我希望',count:1,signals:{}}])
+  assert.doesNotMatch(JSON.stringify(calls),/独有内容|rollout-|codex|secret/)
+  await d.request(owner,{action:'save',entries:[{phrase:'我希望',id:'P07'}]})
+  const kept=(await finishScan(d)).entries[0]
+  assert.equal(kept.id,'P07')
+  assert.equal(kept.basis,'saved')
+  assert.equal((await d.lookup(owner))[0].id,'P07')
+})
+test('强共现允许建议，续接不被后续验收条件覆盖，相同票数不改分类',async t=>{
+  const {host,roots}=await setup(t)
+  const rows=[{type:'session_meta',payload:{source:'cli'}}]
+  for(const phrase of ['我需要','按照你的建议','我感觉']){
+    for(let i=0;i<4;i++) rows.push({type:'response_item',payload:{type:'message',role:'user',content:[
+      {type:'input_text',text:phrase+(phrase==='我需要'?'设计页面':phrase==='我感觉'?'设计和测试':'测试通过后发布')}
+    ]}})
+  }
+  await writeFile(join(roots.codex,'rollout-example.jsonl.zst'),zstdCompressSync(rows.map(s=>JSON.stringify(s)).join('\n')))
+  const {llm}=analysisModel(['max'],'["P07","P33","P07"]')
+  const data=await finishScan(dictionary(host,signal,roots,undefined,llm))
+  assert.deepEqual(data.entries.map(e=>[e.id,e.basis]),[['P07','suggested'],['P42','default'],['P42','default']])
+})
+test('无 max 时选最高可用档，禁用思考、越权建议和缺项均不会静默保存',async t=>{
+  const {host,roots}=await setup(t)
+  for(const [efforts,answer,expected] of [
+    [['high','off','low'],'["P03"]','high'],[['medium','xhigh','high'],'[null]','xhigh'],
+    [['off'],'[]','effort'],[['max'],'["P35"]','response'],[['max'],'[]','response'],[['max'],'bad','response']
+  ]){
+    const {llm,calls}=analysisModel(efforts,answer)
+    const data=await finishScan(dictionary(host,signal,roots,undefined,llm))
+    assert.equal(data.analysis?.effort||data.problem,expected)
+    assert.equal(data.preview,!data.problem)
+    assert.equal(data.active,0)
+    assert.equal(calls.length,expected==='effort'?0:1)
+  }
+})
+test('历史提炼可中止等待，未返回的供应商不能覆盖词典',async t=>{
+  const {host,roots}=await setup(t)
+  const {llm}=analysisModel(['max'])
+  let started
+  const pending=new Promise(resolve=>{started=resolve})
+  llm.prepareCall=async()=>{started();return new Promise(()=>{})}
+  const d=dictionary(host,signal,roots,undefined,llm)
+  await d.request(owner,online)
+  await pending
+  const data=await finishScan(d,{action:'cancel'})
+  assert.equal(data.problem,'stopped')
+  assert.equal(data.preview,false)
+})

@@ -5,6 +5,7 @@ import {randomUUID} from 'node:crypto'
 import * as zlib from 'node:zlib'
 import {pipeline} from 'node:stream/promises'
 import {transfer} from './transfer.js'
+import {templates} from './templates.js'
 
 // Closed vocabulary. Neither source strings nor arbitrary user fields enter a profile.
 export const phrases={
@@ -19,6 +20,60 @@ export const phrases={
 export const allowed=['P01','P02','P03','P07','P09','P24','P33','P34','P42']
 const sources=['dsh','codex']
 const compact=s=>s.replace(/[\s,，。！!]/g,'')
+const hints={
+  P01:/现有|已有|当前代码|现状|盘点/, P02:/需求|访谈|澄清|想法|功能梳理/,
+  P03:/调研|选型|竞品|比较|对比/, P07:/设计|出个方案|技术方案|架构/,
+  P09:/评审|审查|方案怎么样|可行性/, P24:/耗时|性能|卡顿|延迟|太慢|有点慢/,
+  P33:/验收|验证|测试|通过了吗/, P34:/失败|报错|异常|排查|不生效|原因/,
+  P42:/接着|继续|下一步|上次/
+}
+// Only these static labels and aggregate counts cross the model boundary.
+export function highestEffort(info) {
+  const ids=info?.reasoning?.efforts?.map(e=>e.id) || []
+  return ['max','xhigh','extra_high','very_high','high','medium','low','minimal'].find(id=>ids.includes(id))
+}
+async function refineVocabulary(llm,selection,entries,signals,signal,analysis) {
+  const {provider,model}=selection
+  if(!llm?.listProviders().some(p=>p.id===provider) ||
+    !(await llm.listModels(provider)).some(m=>m.id===model && (!m.inputModalities || m.inputModalities.includes('text'))))
+    throw Error('model')
+  signal.throwIfAborted()
+  const call=await llm.prepareCall({provider,model,maxTokens:16384},signal,(controls,info)=>{
+    analysis.effort=highestEffort(info)
+    if(!analysis.effort) throw Error('effort')
+    return {...controls,reasoningEffort:analysis.effort}
+  })
+  if(!analysis.effort || call.config.reasoningEffort!==analysis.effort) throw Error('effort')
+  analysis.phase='reasoning'
+  const input=entries.map(({phrase,count})=>({phrase,count,signals:signals.get(phrase)}))
+  let answer='',finish
+  signal.throwIfAborted()
+  for await(const block of call.stream({
+    ...call.config,signal,purpose:'grill-openspec',
+    system:'判断每个预设短语本身表达的主要开发意图。优先按词义判断明确的调研、需求梳理、验收和续接等短语，即使次数少。延续上文或同意建议属于续接，不能因后续测试、发布条件改成验收。signals 是去除短语后同条消息里的类别计数，可能重叠，不代表主任务。模糊说法没有稳定多数证据时填 null。不推断实施或发布授权。只输出与输入等长且顺序相同的 JSON 数组，每项为模板编号字符串或 null。可用编号为 '+allowed.map(id=>id+' '+templates[id].title).join('、'),
+    messages:[{role:'user',content:[{type:'text',text:JSON.stringify(input)}]}]
+  })){
+    signal.throwIfAborted()
+    if(block.type==='block-end' && block.block.type==='text') answer+=block.block.text
+    if(block.type==='finish') finish=block.reason.kind
+    if(answer.length>4096 || block.type==='tool-call-delta') throw Error('response')
+  }
+  if(finish!=='stop') throw Error('response')
+  let ids
+  try {ids=JSON.parse(answer.trim().replace(/^\x60{3}(?:json)?\s*|\s*\x60{3}$/gi,''))} catch {throw Error('response')}
+  if(!Array.isArray(ids)||ids.length!==entries.length||ids.some(id=>id!==null&&!allowed.includes(id))) throw Error('response')
+  return entries.map((entry,i)=>{
+    const id=ids[i]
+    if(!id || id===entry.id) return {...entry,basis:id?'confirmed':'default'}
+    // A follow-up may mention verification as a prerequisite for a later action.
+    const follow=/^(按(照)?你的建议|好的继续|接着做|继续优化|另外|还有一个)$/.test(entry.phrase)
+    const counts=signals.get(entry.phrase)
+    const support=counts[id]||0
+    const leading=Object.entries(counts).every(([other,n])=>other===id||n<support)
+    if(follow || support<3 || support*2<=entry.count || !leading) return {...entry,basis:'default'}
+    return {...entry,id,basis:'suggested'}
+  })
+}
 export function personalMatch(draft,entries) {
   if(!entries?.length) return
   const t=compact(draft)
@@ -101,7 +156,7 @@ async function readSession(path,src,signal,visit) {
 export async function scan(selected,progress,signal,roots={
   dsh:resolve(process.env.DSH_HOME || join(homedir(),'.dsh'),'sessions'),
   codex:resolve(process.env.CODEX_HOME || join(homedir(),'.codex'),'sessions')
-}) {
+}, signals) {
   const counts=new Map()
   for(const src of sources.filter(s=>selected.includes(s))){
     const stats=progress[src]={files:0,total:0,messages:0,skipped:0,excluded:0}
@@ -112,7 +167,15 @@ export async function scan(selected,progress,signal,roots={
       try {
         const excluded=await readSession(path,src,signal,t=>{
           stats.messages++
-          for(const phrase of Object.keys(phrases)) if(t.includes(phrase)) counts.set(phrase,(counts.get(phrase)||0)+1)
+          for(const phrase of Object.keys(phrases)) if(t.includes(phrase)) {
+            counts.set(phrase,(counts.get(phrase)||0)+1)
+            if(signals) {
+              const row=signals.get(phrase)||{}
+              const rest=t.replaceAll(phrase,'')
+              for(const id of allowed) if(hints[id].test(rest)) row[id]=(row[id]||0)+1
+              signals.set(phrase,row)
+            }
+          }
         })
         if(excluded) stats.excluded++
       } catch {signal.throwIfAborted();stats.skipped++}
@@ -127,11 +190,11 @@ function valid(entries) {
     entries.every(e=>e && typeof e.phrase==='string' && Object.hasOwn(phrases,e.phrase) &&
       allowed.includes(e.id) && Number.isSafeInteger(e.count) && e.count>0)
 }
-export function dictionary(host,closing,roots,home) {
+export function dictionary(host,closing,roots,home,llm) {
   const dir=host?.profileContext?.dir
   const file=dir && join(dir,'grill-personal-v1.json')
   const exchange=dir && transfer(dir,valid,home)
-  let saved,preview,progress={},controller,busy=false,problem,importId
+  let saved,preview,progress={},controller,busy=false,problem,importId,analysis
   async function load() {
     if(!file) return []
     if(!saved) {
@@ -162,6 +225,7 @@ export function dictionary(host,closing,roots,home) {
           const result=await exchange(input,await load())
           if(!result.incoming) return result
           preview=result.incoming
+          analysis=undefined
           importId=randomUUID()
           progress={};problem=''
         } catch(e) {
@@ -170,12 +234,34 @@ export function dictionary(host,closing,roots,home) {
       } else if(action==='scan') {
         if(importId) return {error:'preview'}
         if(!Array.isArray(input.sources)||!input.sources.length||input.sources.some(s=>!sources.includes(s))) return {error:'invalid'}
+        const option=input.refinement
+        if(option!==undefined && ![option?.provider,option?.model].every(s=>typeof s==='string'&&s.trim()&&s.length<=256)) return {error:'invalid'}
+        analysis=option ? {model:option.model,phase:'scan'} : undefined
+        const signals=option ? new Map() : undefined
         controller=new AbortController()
         progress={};preview=undefined;problem=''
         const signal=AbortSignal.any([closing,controller.signal,AbortSignal.timeout(180000)])
-        scan(input.sources,progress,signal,roots).then(entries=>{
-          if(!signal.aborted) preview=entries
-        }).catch(()=>{problem='stopped'}).finally(()=>{controller=null})
+        const job=analysis
+        const work=async()=>{
+          const entries=await scan(input.sources,progress,signal,roots,signals)
+          signal.throwIfAborted()
+          if(!option || !entries.length) return entries
+          const suggestions=await refineVocabulary(llm,option,entries,signals,signal,job)
+          const existing=await load()
+          return suggestions.map(e=>{
+            const prior=existing.find(old=>old.phrase===e.phrase&&old.corrected)
+            return prior ? {...e,id:prior.id,basis:'saved'} : e
+          })
+        }
+        Promise.race([work(),new Promise((_,reject)=>signal.addEventListener('abort',()=>reject(Error('stopped')),{once:true}))])
+          .then(entries=>{
+            signal.throwIfAborted()
+            preview=entries
+            if(job) job.phase=entries.length?'done':'empty'
+          }).catch(e=>{
+            problem=signal.aborted?'stopped':['model','effort','response'].includes(e.message)?e.message:'analysis'
+            analysis=undefined
+          }).finally(()=>{controller=null})
       } else if(action==='cancel') {
         controller?.abort()
       } else if(action==='clear'||action==='save') {
@@ -184,7 +270,7 @@ export function dictionary(host,closing,roots,home) {
         try {
           if(action==='clear') {
             await unlink(file).catch(e=>{if(e.code!=='ENOENT')throw e})
-            saved=Promise.resolve([]);preview=undefined;progress={};problem='';importId=undefined
+            saved=Promise.resolve([]);preview=undefined;progress={};problem='';importId=undefined;analysis=undefined
           } else {
             const base=preview || await load()
             if(!Array.isArray(input.entries)||!input.entries.length||input.entries.length>base.length) return {error:'invalid'}
@@ -193,13 +279,13 @@ export function dictionary(host,closing,roots,home) {
             const tmp=file+'.'+randomUUID()
             await writeFile(tmp,JSON.stringify(entries),{flag:'wx',mode:0o600})
             try {await rename(tmp,file)} finally {await unlink(tmp).catch(()=>{})}
-            saved=Promise.resolve(entries);preview=undefined;importId=undefined
+            saved=Promise.resolve(entries);preview=undefined;importId=undefined;analysis=undefined
           }
         } finally {busy=false}
-      } else if(action==='discard') {preview=undefined;progress={};problem='';importId=undefined}
+      } else if(action==='discard') {preview=undefined;progress={};problem='';importId=undefined;analysis=undefined}
       else if(action!=='status') return {error:'invalid'}
       const current=await load()
-      return {running:!!controller,progress,problem,active:current.length,preview:!!preview,importId,entries:preview||current,allowed}
+      return {running:!!controller,progress,problem,analysis,active:current.length,preview:!!preview,importId,entries:preview||current,allowed}
     } catch {return {error:'failed'}}
   }
   return {request,lookup:invocation=>owner(invocation)?load():[]}

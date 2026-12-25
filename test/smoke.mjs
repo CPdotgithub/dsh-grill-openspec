@@ -41,7 +41,9 @@ const fixture=`
       model:{...model,reasoning:{efforts:['off','low','high','max'].map(id=>({id,name:id})),defaultEffort:'high'}},
       stream:async function*(options){
         const multi=options.messages[0].content[0].text.includes('优化列表查询')
-        const text=JSON.stringify({id:'P24',scope:'back',confidence:'high',brief:multi?['优化列表查询。','补充性能测试。']:'fixture-effort-'+options.reasoningEffort})
+        const history=options.messages[0].content[0].text.startsWith('[{"phrase":')
+        const text=history ? (options.reasoningEffort==='max'&&!JSON.stringify(options).includes('示例不要回传正文')?'["P02"]':'[]') :
+          JSON.stringify({id:'P24',scope:'back',confidence:'high',brief:multi?['优化列表查询。','补充性能测试。']:'fixture-effort-'+options.reasoningEffort})
         yield {type:'block-start',index:0,blockType:'text'}
         yield {type:'text-delta',index:0,text}
         yield {type:'block-end',index:0,block:{type:'text',text}}
@@ -112,6 +114,16 @@ try {
   }
   assert.equal(state.entries?.[0]?.phrase,'我希望',JSON.stringify(state))
   assert.equal(state.active,0)
+  state=await personal('scan',{sources:['codex'],refinement:{provider:'grill-fixture',model:'deepseek-flash'}})
+  for(let i=0;state.running && i<50;i++){
+    await new Promise(resolve=>setTimeout(resolve,50))
+    state=await personal('status')
+  }
+  assert.equal(state.analysis?.effort,'max',state.problem)
+  assert.equal(state.entries[0].id,'P02')
+  assert.equal(state.entries[0].basis,'confirmed')
+  assert.equal(state.active,0)
+  console.log('DSH Web: max history effort and aggregate-only input OK')
   assert.equal((await personal('save',{entries:[{phrase:'我希望',id:'P07'}]})).active,1)
   assert.equal((await rpc('optimize',{request:{...auto,draft:'我希望有一个导出入口'}})).id,'P07')
   const transfer=await personal('transferStatus')

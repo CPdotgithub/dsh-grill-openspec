@@ -1,4 +1,4 @@
-# grillSpec RPC v1.8.0
+# grillSpec RPC v1.8.1
 
 优化响应也接受非空 brief 字符串数组，与 items 共用同一校验。模型不得将模板建议写入用户要求。按项对照限制、顺序、语气和内容，无法通过保护检查时返回原文整理结果与 reason。Auto 推断的范围不构成硬限制。可选对比预览只在客户端内存处理，不增加 RPC，不持久化原文或改写。
 
@@ -40,7 +40,7 @@ Auto 的单次模型请求包含本次草稿、通用指令、模板分类线索
 
 ## grillSpec/personal
 
-仅主机 owner 可调用。scan 接受 sources 数组（dsh、codex），不接收路径。status 获取运行状态、来源计数、允许的模板编号及词典或待确认预览。cancel 停止扫描，discard 放弃预览，clear 清空词典。save 接受非空 entries，每项含 phrase、id，只允许当前预览或已保存的固定短语和受限模板。计数由主机填充。扫描不调用供应商，个人命中仅在 Auto 使用，直接在本地生成草稿或候选。未授权、参数错误、并发操作或失败时仅返回错误码。
+仅主机 owner 可调用。scan 接受 sources 数组（dsh、codex），不接收路径。status 获取运行状态、来源计数、允许的模板编号及词典或待确认预览。cancel 停止扫描，discard 放弃预览，clear 清空词典。save 接受非空 entries，每项含 phrase、id，只允许当前预览或已保存的固定短语和受限模板。计数由主机填充。默认 RPC 不调用供应商。scan 可显式传入 refinement 对象（provider 和 model），此时只将命中的预设短语和本地意图计数交给指定模型，固定使用其最高可用思考档。status 可附 analysis，含 model、effort 和 phase。提炼预览可附 basis，值为 confirmed、default、suggested 或 saved，分别对应模型与默认一致、沿用默认、模型建议调整或保留已保存纠正。basis 仅在预览中使用，不写入文件。提炼失败或取消不生成新预览。个人命中仅在 Auto 使用，直接在本地生成草稿或候选。未授权、参数错误、并发操作或失败时仅返回错误码。
 
 ### 词典交换
 

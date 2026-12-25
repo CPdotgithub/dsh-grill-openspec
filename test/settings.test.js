@@ -42,7 +42,7 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   }
   const render=()=>{
     cursor=0
-    const root=component({rpc,templates:{P02:'访谈',P07:'设计'}})
+    const root=component({rpc,templates:{P02:'访谈',P07:'设计'},models:{'["demo","flash"]':'Flash'}})
     const nodes=[]
     function walk(node){if(node?.tag){nodes.push(node);node.children.forEach(walk)}}
     walk(root)
@@ -54,9 +54,16 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   render().filter(n=>n.tag==='input')[1].props.onChange({target:{checked:true}})
   await button('分析所选记录').onClick()
   assert.equal(calls[0].sources.join(','),'codex')
-  render().find(n=>n.tag==='select').props.onChange({target:{value:'P07'}})
+  assert.equal(calls[0].refinement,undefined)
+  render().find(n=>n.tag==='select'&&n.props.value==='P02').props.onChange({target:{value:'P07'}})
   await button('保存并启用').onClick()
   assert.equal(calls[1].entries[0].id,'P07')
+  render().find(n=>n.tag==='select'&&n.props.value==='local').props.onChange({target:{value:'["demo","flash"]'}})
+  await button('最高档提炼所选记录').onClick()
+  assert.equal(calls.at(-1).refinement.model,'flash')
+  assert.equal(calls.at(-1).refinement.provider,'demo')
+  assert.equal(calls.at(-1).effort,undefined)
+  await button('保存并启用').onClick()
   const crypt=async(...values)=>{
     const nodes=render()
     const fields=nodes.filter(n=>n.props?.type==='password')
@@ -69,7 +76,7 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   const secret='示范密码-测试-2026'
   await crypt('short','short')
   await crypt(secret,'not-equal')
-  assert.equal(calls.length,2)
+  assert.equal(calls.length,4)
   await crypt(secret,secret)
   const body=calls.at(-1).body
   assert.match(body,/^DSH-GRILL-2\./)

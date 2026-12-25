@@ -178,7 +178,7 @@ export async function attachInterview(result,host,invocation,request,signal) {
 export function createService(llm, timeout = 90000, host, skillHost=()=>host) {
   const updates=updater(host)
   const closing = new AbortController()
-  const personal=dictionary(host,closing.signal)
+  const personal=dictionary(host,closing.signal,undefined,undefined,llm)
   let running = 0
   const service = {
     ctx: host,

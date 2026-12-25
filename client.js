@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
-    const version='1.8.0'
+    const version='1.8.1'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -129,8 +129,11 @@ window.__ModuleLoader__.load({
       return portable+btoa(String.fromCharCode(...salt,...iv,...new Uint8Array(encrypted)))
     }
 
-    function Dictionary({rpc,templates}) {
+    function Dictionary({rpc,templates,models={},preferred='local'}) {
       const [data,setData]=useState({})
+      const [choice,setChoice]=useState('')
+      const target=choice || preferred
+      const useModel=target!=='local'
       const [source,setSource]=useState({dsh:false,codex:false})
       const [message,setMessage]=useState('')
       const [confirm,setConfirm]=useState(false)
@@ -182,7 +185,14 @@ window.__ModuleLoader__.load({
               catch {return setMessage('密码不正确或文件损坏，原词典未改动。')}
             }
           }
-          if(action==='scan') request.sources=sources
+          if(action==='scan') {
+            request.sources=sources
+            if(useModel){
+              if(!Object.hasOwn(models,target)) return setMessage('请选择可用的提炼模型。')
+              const [provider,model]=JSON.parse(target)
+              request.refinement={provider,model}
+            }
+          }
           if(action==='save') {
             request.entries=selected.map(({phrase,id})=>({phrase,id}))
             if(data.importId) request.importId=data.importId
@@ -206,7 +216,8 @@ window.__ModuleLoader__.load({
           }
           if(action!=='status') setLink({...link,versions:undefined})
           setData(result)
-          setMessage(result.problem?'分析已停止，原词典未改变。':action==='save'?'已保存，Auto 将使用这些偏好。':action==='clear'?'本配置的词典已清空。':'')
+          const problems={model:'提炼模型不可用，请重新选择。',effort:'该模型不支持已知的思考档位，请更换模型。',response:'提炼结果不完整或含无效分类。',stopped:'分析已取消或超时。'}
+          setMessage(result.problem?(problems[result.problem]||'提炼未完成。')+'原词典未改变。':action==='save'?'已保存，Auto 将使用这些偏好。':action==='clear'?'本配置的词典已清空。':'')
         } catch {setMessage('连接失败，请重新打开词典。');setData(old=>({...old,running:false}))}
         finally {if(action.startsWith('password')) forget();inflight.current=false;setBusy(false)}
       }
@@ -216,15 +227,19 @@ window.__ModuleLoader__.load({
         return ()=>clearInterval(timer)
       },[data.running])
       const labels={'':'忽略此说法',...Object.fromEntries((data.allowed||[]).map(id=>[id,templates[id]||id]))}
+      const basis={default:'沿用默认',confirmed:'模型与默认一致',suggested:'模型建议调整',saved:'保留原纠正',edited:'手动选择'}
       const transferButton=(text,fn)=>h('button',{type:'button',disabled:busy,onClick:fn},text)
       return h('details',{className:'gso-updates gso-dict',onToggle:e=>{if(e.currentTarget.open && !data.entries) send('status')}},
         h('summary',null,'个人口语词典',data.active?' · 已启用 '+data.active+' 条':' · 本机'),
         h('p',null,'只分析所选来源的用户短消息。原文不上传、不另存。Web 读取 DSH 所在电脑的记录。'),
+        !data.running && panelField('历史口语提炼模型',{local:'仅统计 · 不调用模型',...models},target,setChoice),
+        !data.running && useModel && h('p',null,'固定使用所选模型的最高思考档，与日常优化独立。仅发送匹配到的预设短语、频次和意图共现计数，可能产生费用。'),
+        data.analysis?.effort && h('p',{role:'status'},data.analysis.model+' · 最高档 '+data.analysis.effort+' · '+(data.running?'正在提炼…':'已完成提炼，请审核后保存')),
         h('div',{className:'gso-inline'},Object.entries(names).map(([key,label])=>
           h('label',{className:'gso-switch',key},h('input',{type:'checkbox',checked:source[key],disabled:!!data.running,
             onChange:e=>setSource({...source,[key]:e.target.checked})}),label))),
         data.running?h('button',{type:'button',disabled:busy,onClick:()=>send('cancel')},'停止分析'):
-          h('button',{type:'button',disabled:busy||!sources.length,onClick:()=>send('scan')},'分析所选记录'),
+          h('button',{type:'button',disabled:busy||!sources.length||(useModel&&!Object.hasOwn(models,target)),onClick:()=>send('scan')},useModel?'最高档提炼所选记录':'分析所选记录'),
         h('div',{'aria-live':'polite'},Object.entries(data.progress||{}).map(([key,s])=>h('div',{key},
           h('p',null,names[key]+' · '+(s.total?s.files+'/'+s.total+' 个文件 · '+s.messages+' 条短消息 · 排除 '+s.excluded+' · 未读完 '+s.skipped:data.running?'正在查找记录…':'没有找到可读取的记录')),
           data.running && !!s.total && h('progress',{max:s.total,value:s.files,'aria-label':names[key]+' 分析进度'})))),
@@ -258,7 +273,7 @@ window.__ModuleLoader__.load({
             pushConfirm && transferButton('取消推送',()=>setPushConfirm(false))))),
         !data.running && data.preview && h('p',null,data.importId?'导入预览 · 保存将替换本机词典，放弃则保持原样。':entries.length?'预览 · 数字为命中消息数。可纠正模板或忽略。保存将替换本配置的原词典。':'没有匹配的常用说法，原词典未改变。'),
         !data.running && !!entries.length && h('div',{className:'gso-pairs'},entries.map((e,i)=>
-          h('label',{key:e.phrase},e.phrase+' × '+e.count,h('select',{value:e.id,onChange:event=>setData({...data,entries:entries.map((v,j)=>i===j?{...v,id:event.target.value}:v)})},
+          h('label',{key:e.phrase},h('span',null,e.phrase+' × '+e.count,e.basis&&h('small',{style:{display:'block'}},basis[e.basis])),h('select',{value:e.id,onChange:event=>setData({...data,entries:entries.map((v,j)=>i===j?{...v,id:event.target.value,basis:'edited'}:v)})},
             Object.entries(labels).map(([id,label])=>h('option',{key:id,value:id},label)))))),
         !data.running && !!entries.length && h('button',{type:'button',disabled:busy||!selected.length,onClick:()=>send('save')},'保存并启用'),
         !data.running && data.preview && h('button',{type:'button',disabled:busy,onClick:()=>send('discard')},'放弃预览'),
@@ -418,6 +433,16 @@ window.__ModuleLoader__.load({
       if (!Object.hasOwn(routes,prefs.route)) routes[prefs.route] = '已选模型 · 暂未加载'
       const title = busy ? '取消优化' : '优化提示词'
       const panelTitle=pending?.result?'优化前后对比':pending?'选择优化方向':'提示词优化设置'
+      function historyModel() {
+        if (prefs.route==='local' || Object.hasOwn(models,prefs.route)) return prefs.route
+        if (!Object.keys(models).length) return 'local'
+        const selection=sessionModel?.()
+        if (!selection) return 'local'
+        const keyFor=model=>JSON.stringify([selection.provider,model])
+        const flash=prefs.route==='flash' && ['deepseek-flash','deepseek-v4.1-flash','deepseek-v4-flash'].find(id=>Object.hasOwn(models,keyFor(id)))
+        const key=keyFor(flash || selection.model)
+        return Object.hasOwn(models,key)?key:'local'
+      }
       return h('div',{className:'gso'},
         h('style',null,css),
         h('button',{className:'gso-opt',type:'button','aria-label':title,disabled:locked && !busy,
@@ -456,7 +481,7 @@ window.__ModuleLoader__.load({
           auto && prefs.context && h('p',null,'点击优化时在主机分析近期消息和任务。只向优化模型提供分类线索及进度计数，不附带历史或文件原文。'),
           hint && h('p',{role:'status'},hint),
           h('p',null,prefs.route==='local'?'仅在 DSH 主机套用模板，不请求模型。':'当前草稿会发给所选模型，可能产生费用。'),
-          h(Dictionary,{rpc,templates}),
+          h(Dictionary,{rpc,templates,models,preferred:historyModel()}),
           h('section',{className:'gso-updates'},
             h('strong',null,'关于与更新 · v'+version),
             release.available && h('strong',null,' → v'+release.latest),

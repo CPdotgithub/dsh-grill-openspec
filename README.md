@@ -2,9 +2,11 @@
 
 在 DeepSeek Harness（DSH）的聊天输入框下方点 **优化**，把一句开发需求整理成可编辑、可撤销的任务提示词。默认开启 **Auto**，结合当前草稿、近期对话和 OpenSpec 进度，匹配 [P01–P44 共 44 个模板](docs/templates.md)。支持手动切换、指定模型和本地模板。插件不会替你发送消息。
 
-[下载 v1.8.0](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.8.0) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
+[下载 v1.8.1](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.8.1) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
 
-**v1.8.0 [保留原意与智能分条](#多事项自动分条)**　保留疑问、偏好、猜测和执行条件，支持回填前对照原文、编辑并确认。默认仍可一键优化。查看[实测结果和限制](docs/verification.md)。
+**v1.8.1 [历史口语最高档提炼](#个人口语词典)**　可用 DeepSeek Flash 的 `max` 档审核预设短语的模板关联，逐条查看判断依据。仅在你点击提炼时调用模型。日常优化仍可用快速档。
+
+**[保留原意与智能分条](#多事项自动分条)**　保留疑问、偏好、猜测和执行条件，支持回填前对照原文、编辑并确认。默认仍可一键优化。查看[实测结果和限制](docs/verification.md)。
 
 **[加密导入导出与私有同步](#加密导入导出与私有同步)**　只带一个文件，在 Mac、Windows、Web 和 Desktop 之间用密码迁移[个人口语词典](#个人口语词典)。默认断开，不连接任何网盘。　打开「优化设置 → 关于与更新」，点击「检查更新」。有新版时入口会出现红点。[查看更新流程](#升级与卸载)
 
@@ -28,15 +30,15 @@ https://github.com/CPdotgithub/dsh-grill-openspec
 
 > **Web 和 Desktop 要分别安装。** 两者使用不同的配置目录（profile）。只用桌面版就在桌面版安装一次。若浏览器连接的是远程 DSH，插件运行在远程主机上，GitHub 访问和本地文件路径都以该主机为准。
 
-### 固定安装 v1.8.0
+### 固定安装 v1.8.1
 
 仓库地址会在安装时解析默认分支。希望所有设备使用相同发布版本时，在同一个 **包名或地址** 输入框改填下面的安装包直链，后续步骤相同。两种地址任选其一。
 
 ```text
-https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/dsh-grill-openspec-1.8.0.tgz
+https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.1/dsh-grill-openspec-1.8.1.tgz
 ```
 
-[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/dsh-grill-openspec-1.8.0.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/dsh-grill-openspec-1.8.0-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/SHA256SUMS.txt)
+[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.1/dsh-grill-openspec-1.8.1.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.1/dsh-grill-openspec-1.8.1-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.1/SHA256SUMS.txt)
 
 ### 从本地文件安装
 
@@ -44,10 +46,10 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/dsh-g
 
 | 下载内容 | 操作 | 「包名或地址」填写示例 |
 | --- | --- | --- |
-| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.8.0.tgz` |
-| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.8.0.tgz` |
-| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.8.0` |
-| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.8.0` |
+| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.8.1.tgz` |
+| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.8.1.tgz` |
+| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.8.1` |
+| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.8.1` |
 
 - **macOS** 在访达中选中文件或目录，按 **⌥ Option + ⌘ Command + C** 复制路径。若浏览器自动解压了 .tgz，可改用源码 ZIP。
 - **Windows** 在资源管理器中右键选择「复制文件地址」或「复制为路径」，粘贴时去掉可能带上的外层双引号。
@@ -66,19 +68,31 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/dsh-g
 
 打开输入框下方 **优化旁的小箭头 → 个人口语词典**。不启用词典时，Auto 也能识别常见口语。
 
-1. 勾选 **DSH** 或 **Codex**，也可以两者都选。点 **分析所选记录**。首次打开设置、日常优化和插件更新都不会自动扫描历史。
+1. 勾选 **DSH** 或 **Codex**，也可以两者都选。在 **历史口语提炼模型** 核对模型，点击 **最高档提炼所选记录**。也可以选择 **仅统计 · 不调用模型**，点 **分析所选记录**。首次打开设置、日常优化和插件更新都不会自动扫描历史。
 2. 查看每个来源的处理进度及符合条件的短消息数量。分析时可以点 **停止分析**。关闭设置不会停止已启动的任务。分析超时、取消或放弃预览都不会改动已保存的词典。
 3. 查看常用说法及命中消息数。点右侧下拉框纠正匹配，例如将“我希望”从 P02 改为 P07。也可以选 **忽略此说法**。模糊表达可能只提供候选，明确指定的模板优先。
 4. 点 **保存并启用**，以后 Auto 在本机使用这些偏好。重复扫描并保存会替换旧词典。要停用，点 **清空词典 → 确认清空并停用**。卸载前如需移除偏好，请先清空。这个操作不删聊天。
 5. Web 和 Desktop 分开管理。远程 Web 的“本机”指运行 DSH 的主机，浏览器不能扫描本地电脑。只有主机所有者能查看和修改词典。
 
+**最高档提炼**　默认参考当前优化模型，本地模式保留离线统计。可以单独指定本次提炼模型。提炼固定使用该模型声明的最高可识别思考档，DeepSeek Flash 使用 `max`。日常“优化思考深度”和聊天模型设置不变。没有可用思考档、调用失败、超时或结果校验不通过时会提示，不会自动换模型或降档重试。扫描未命中预设短语时不请求模型。
+
+完成后可在模型名称旁查看实际档位。最高档分析可能需要一分钟以上，扫描和提炼合计最多等待 3 分钟。当前版本只调整预设短语的模板关联，不从原文生成新短语，也不凭共现关系推断执行或发布授权。
+
+| 预览标记 | 如何处理 |
+| --- | --- |
+| 模型与默认一致 | 原有模板和模型判断一致。 |
+| 沿用默认 | 模型没有明确判断，或提议改判的证据不足。 |
+| 模型建议调整 | 该类别至少共现 3 次，占该短语命中消息的一半以上，且单独领先。接续上文的固定说法不会自动改判。 |
+| 保留原纠正 | 已保存的非默认映射优先于本轮建议。 |
+| 手动选择 | 本次在预览中做出的调整，仍需点击保存才会生效。 |
+
 **数据范围**　只统计预设中文短语，每条短消息对同一短语最多计一次。当前支持 DSH 的 `session*.jsonl` 和 Codex CLI、编辑器或桌面端的 `rollout-*.jsonl`，包括支持的 Zstandard 压缩记录。默认读取 `~/.dsh/sessions` 和 `~/.codex/sessions`，也遵循主机的 `DSH_HOME` 和 `CODEX_HOME`。仅分析符合条件的主会话用户文本，每条不超过 300 个 UTF-16 单元。每个来源最多处理 500 个文件，一次分析最多 3 分钟。跳过子代理、非用户内容、部分敏感模式和不支持的格式。没有找到记录时，检查主机账号、目录和文件格式。仅存在于云端或数据库中的会话无法分析。
 
-**存储与隐私**　预览只在内存中。保存后，当前 DSH 配置目录下的 `grill-personal-v1.json` 只包含预设短语、计数、模板编号和纠正标记。词典仅允许调研、访谈、设计、性能、检查及续接等方向，不能配置发布、归档或实施授权。扫描和个人匹配不调用模型，不上传词典或历史。普通模型优化仍会按设置发送当前草稿。词典为本机明文文件，请注意主机账号和备份权限。
+**存储与隐私**　预览只在内存中。保存后，当前 DSH 配置目录下的 `grill-personal-v1.json` 只包含预设短语、计数、模板编号和纠正标记。词典仅允许调研、访谈、设计、性能、检查及续接等方向，不能配置发布、归档或实施授权。只有明确点击最高档提炼后，才会向选定模型发送命中的预设短语、命中次数和预设意图类别的共现计数，可能产生费用。统计反映你的表达习惯，不含历史原文、对话文件名、已保存的词典或密钥。模型仅建议模板关联，不会添加自定义词条或改写历史。已有偏离默认映射的人工纠正优先保留。仅统计模式与日常个人匹配不调用提炼模型。普通模型优化仍会按设置发送当前草稿。词典为本机明文文件，请注意主机账号和备份权限。
 
 ## 加密导入导出与私有同步
 
-在两端安装 v1.8.0，打开 **优化设置 → 个人口语词典 → 加密导入导出与私有同步**。只有主机所有者可用。使用远程 Web 时，导出目录属于运行 DSH 的主机，也可以使用下载链接将密文保存到当前设备。
+在两端安装 v1.8.1，打开 **优化设置 → 个人口语词典 → 加密导入导出与私有同步**。只有主机所有者可用。使用远程 Web 时，导出目录属于运行 DSH 的主机，也可以使用下载链接将密文保存到当前设备。
 
 ### Windows 导出，Mac 输密码导入
 
@@ -195,7 +209,7 @@ Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的
 
 检查请求只访问本项目的 GitHub 发布地址，不附带聊天内容或项目文件。安装仅允许 DSH 主机所有者发起。下载新旧版本并核对各自的 SHA-256 后，由 DSH 自带的插件管理器安装。若安装失败且磁盘版本已改变，会尝试恢复旧版。校验清单与包同源，不能防止发布账号失陷。安装包存放在当前 profile 的 `.grill-updates` 目录，请保留正在引用的文件。
 
-**从 v1.2.0 或更早版本升级**，首次需用下面的安装方式升级到 v1.8.0。之后才有内置更新入口。这个入口与 DSH 原生插件列表的「更新」分开工作。通过它更新后，安装来源会变为校验过的本地包。希望保持 npm 来源的用户应使用支持 npm 检查的 DSH 原生管理器。
+**从 v1.2.0 或更早版本升级**，首次需用下面的安装方式升级到 v1.8.1。之后才有内置更新入口。这个入口与 DSH 原生插件列表的「更新」分开工作。通过它更新后，安装来源会变为校验过的本地包。希望保持 npm 来源的用户应使用支持 npm 检查的 DSH 原生管理器。
 
 **图形界面升级**。先在「插件 → 已安装」查看当前版本，保存要保留的草稿和模型选择。若 DSH 提示「该插件已安装」，在插件详情中卸载旧版，然后按[安装步骤](#安装)填入新版发布包直链或仓库地址。按提示重启，再做一次[首次验证](#首次验证)。如需回退，可从 [Releases](https://github.com/CPdotgithub/dsh-grill-openspec/releases) 找到旧版 .tgz 重新安装。
 
@@ -219,7 +233,7 @@ Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的
 
 ## 命令行安装
 
-适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.8.0 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.0/dsh-grill-openspec-1.8.0.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
+适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.8.1 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.8.1/dsh-grill-openspec-1.8.1.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
 
 <details>
 <summary>macOS · Desktop 和 Web</summary>
@@ -228,14 +242,14 @@ Auto 仅在点击优化时运行。以下示例展示不同意图和进度下的
 
 ```sh
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.8.0.tgz"
+"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.8.1.tgz"
 "$DSH" plugin --profile desktop list dsh-grill-openspec
 ```
 
 **Web** 在运行 Web 服务的主机上使用支持 Web 的 DSH CLI 和 pnpm。
 
 ```sh
-dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.8.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.8.1.tgz"
 dsh plugin --profile web list dsh-grill-openspec
 ```
 
@@ -253,20 +267,20 @@ if (!(Test-Path -LiteralPath $dsh)) {
   if (!$exe) { throw '请先启动 DeepSeek Harness，或直接指定桌面版 dsh.cmd 的完整路径。' }
   $dsh = Join-Path (Split-Path $exe) 'resources\runtime\cli\bin\dsh.cmd'
 }
-& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.8.0.tgz).Path
+& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.8.1.tgz).Path
 & $dsh plugin --profile desktop list dsh-grill-openspec
 ```
 
 **Web** 使用支持 Web 的 DSH CLI 和 pnpm。
 
 ```powershell
-dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.8.0.tgz).Path
+dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.8.1.tgz).Path
 dsh.cmd plugin --profile web list dsh-grill-openspec
 ```
 
 </details>
 
-列表中应出现 `dsh-grill-openspec@1.8.0`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
+列表中应出现 `dsh-grill-openspec@1.8.1`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
 
 ## npm 发布状态
 
