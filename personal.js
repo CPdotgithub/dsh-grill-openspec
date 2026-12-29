@@ -6,6 +6,7 @@ import * as zlib from 'node:zlib'
 import {pipeline} from 'node:stream/promises'
 import {transfer} from './transfer.js'
 import {templates} from './templates.js'
+import {situation,validCounts} from './behavior.js'
 
 // Closed vocabulary. Neither source strings nor arbitrary user fields enter a profile.
 export const phrases={
@@ -107,6 +108,23 @@ function userLine(event,src) {
   return compact(t)
 }
 async function readSession(path,src,signal,visit) {
+  let previous
+  function consume(event) {
+    const body=src==='dsh'?event.data:event.payload
+    if(src==='codex' && (event.type!=='response_item'||body?.type!=='message'))return
+    if(src==='dsh'?event.type==='assistant/message':body.role==='assistant'){
+      const blocks=(src==='dsh'?body?.message:body)?.content
+      previous=undefined
+      if(!Array.isArray(blocks)||body?.interrupted||blocks.some(b=>b.type==='tool-call')||
+         src==='codex'&&body.phase!=='final_answer')return
+      const text=blocks.filter(b=>b.type===(src==='dsh'?'text':'output_text')).map(b=>b.text).join(' ')
+      previous=situation(text.length>1000?text.slice(0,599)+'…'+text.slice(-400):text)
+    } else if(src==='dsh'?event.type==='user/message':body.role==='user'){
+      const t=userLine(event,src)
+      if(t)visit(t,previous)
+      previous=undefined
+    }
+  }
   if(await realpath(path)!==path) throw Error()
   const fd=await open(path,'r')
   let excluded=false
@@ -134,17 +152,14 @@ async function readSession(path,src,signal,visit) {
                 return
               }
               header=true
-            } else if(line.includes(src==='dsh'?'user/message':'response_item') && line.includes('user')) {
-              const t=userLine(JSON.parse(line),src)
-              if(t) visit(t)
-            }
+            } else if(line.includes(src==='dsh'?'/message':'response_item')) consume(JSON.parse(line))
           }
+          if(drop)previous=undefined
           drop=false;carry=Buffer.alloc(0);start=nl+1
         }
       }
       if(header && carry.length && !drop) {
-        const t=userLine(JSON.parse(carry.toString()),src)
-        if(t) visit(t)
+        consume(JSON.parse(carry.toString()))
       }
     },{signal})
   } catch (error) {
@@ -157,7 +172,7 @@ export async function scan(selected,progress,signal,roots={
   dsh:resolve(process.env.DSH_HOME || join(homedir(),'.dsh'),'sessions'),
   codex:resolve(process.env.CODEX_HOME || join(homedir(),'.codex'),'sessions')
 }, signals) {
-  const counts=new Map()
+  const counts=new Map(),after=new Map()
   for(const src of sources.filter(s=>selected.includes(s))){
     const stats=progress[src]={files:0,total:0,messages:0,skipped:0,excluded:0}
     const list=await recent(roots[src],src).catch(()=>[])
@@ -165,10 +180,15 @@ export async function scan(selected,progress,signal,roots={
     for(const {path} of list){
       signal.throwIfAborted()
       try {
-        const excluded=await readSession(path,src,signal,t=>{
+        const excluded=await readSession(path,src,signal,(t,kind)=>{
           stats.messages++
           for(const phrase of Object.keys(phrases)) if(t.includes(phrase)) {
             counts.set(phrase,(counts.get(phrase)||0)+1)
+            if(kind){
+              const row=after.get(phrase)||{}
+              row[kind]=(row[kind]||0)+1
+              after.set(phrase,row)
+            }
             if(signals) {
               const row=signals.get(phrase)||{}
               const rest=t.replaceAll(phrase,'')
@@ -182,13 +202,13 @@ export async function scan(selected,progress,signal,roots={
       stats.files++
     }
   }
-  return [...counts].map(([phrase,count])=>({phrase,count,id:phrases[phrase]})).sort((a,b)=>b.count-a.count)
+  return [...counts].map(([phrase,count])=>({phrase,count,id:phrases[phrase],...(after.has(phrase)?{after:after.get(phrase)}:{})})).sort((a,b)=>b.count-a.count)
 }
 
 function valid(entries) {
   return Array.isArray(entries) && entries.length<=Object.keys(phrases).length &&
     entries.every(e=>e && typeof e.phrase==='string' && Object.hasOwn(phrases,e.phrase) &&
-      allowed.includes(e.id) && Number.isSafeInteger(e.count) && e.count>0)
+      allowed.includes(e.id) && Number.isSafeInteger(e.count) && e.count>0 && validCounts(e.after,e.count))
 }
 export function dictionary(host,closing,roots,home,llm) {
   const dir=host?.profileContext?.dir
@@ -204,7 +224,7 @@ export function dictionary(host,closing,roots,home,llm) {
         const fd=await open(file,'r')
         try {
           const data=JSON.parse(await fd.readFile('utf8'))
-          return valid(data)?data.map(({phrase,count,id})=>({phrase,count,id,corrected:id!==phrases[phrase]})):[]
+          return valid(data)?data.map(({phrase,count,id,after})=>({phrase,count,id,...(after?{after}:{}),corrected:id!==phrases[phrase]})):[]
         } finally {await fd.close()}
       })().catch(()=>[])
     }
@@ -274,7 +294,10 @@ export function dictionary(host,closing,roots,home,llm) {
           } else {
             const base=preview || await load()
             if(!Array.isArray(input.entries)||!input.entries.length||input.entries.length>base.length) return {error:'invalid'}
-            const entries=input.entries.map(({phrase,id})=>({phrase,id,count:base.find(e=>e.phrase===phrase)?.count,corrected:id!==phrases[phrase]}))
+            const entries=input.entries.map(({phrase,id})=>{
+              const prior=base.find(e=>e.phrase===phrase)
+              return {phrase,id,count:prior?.count,...(prior?.after?{after:prior.after}:{}),corrected:id!==phrases[phrase]}
+            })
             if(!valid(entries)||new Set(entries.map(e=>e.phrase)).size!==entries.length) return {error:'invalid'}
             const tmp=file+'.'+randomUUID()
             await writeFile(tmp,JSON.stringify(entries),{flag:'wx',mode:0o600})

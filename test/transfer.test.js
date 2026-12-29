@@ -6,6 +6,21 @@ import {join} from 'node:path'
 import {dictionary} from '../personal.js'
 const rows=id=>[{phrase:'梳理需求',count:4,id,corrected:id!=='P02'}]
 const owner={peer:{principal:{kind:'owner'}}}
+test('词典预览验证关联数，保存不可篡改，密文迁移保留关联，清空移除关联',async t=>{
+  const {a,b}=await setup(t)
+  const entries=[{...rows('P02')[0],after:{question:2}}]
+  for(const after of [{plan:5},{invalid:1},{result:'2'}])
+    assert.equal((await a.run('passwordPreview',{entries:[{...entries[0],after}]})).error,'invalidFile')
+  const view=await a.run('passwordPreview',{entries})
+  await a.run('save',{importId:view.importId,entries:[{...entries[0],after:{plan:4}}]})
+  assert.deepEqual(await a.dict.lookup(owner),entries)
+  const out=await a.run('export')
+  await copyFile(a.key,b.key)
+  const imported=await b.run('import',{body:await readFile(out.file,'utf8')})
+  assert.deepEqual(imported.entries[0].after,{question:2})
+  await a.run('clear')
+  assert.deepEqual(await a.dict.lookup(owner),[])
+})
 async function setup(t){
   const dir=await realpath(await mkdtemp(join(tmpdir(),'grill-transfer-')))
   t.after(()=>rm(dir,{recursive:true,force:true}))

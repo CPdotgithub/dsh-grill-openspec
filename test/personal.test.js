@@ -11,6 +11,20 @@ import {createService,generate} from '../index.js'
 const base={stage:'auto',scope:'auto',preferFlash:true,effort:'fast',model:'model',provider:'provider',length:'standard'}
 const owner={peer:{principal:{kind:'owner'}}}
 const signal=new AbortController().signal
+test('只关联紧邻的已完成答复，跨文件、工具、连续用户消息不串联',async t=>{
+  const {roots}=await setup(t)
+  const a={type:'assistant/message',data:{message:{content:[{type:'text',text:'建议先做对照，内部细节'}]}}}
+  const u={type:'user/message',data:{source:{kind:'user'},content:[{type:'text',text:'按你的建议实现'}]}}
+  const log=[{type:'session'},a,u,u,{...a,data:{...a.data,interrupted:true}},u,a]
+  await writeFile(join(roots.dsh,'session.jsonl'),log.map(v=>JSON.stringify(v)).join('\n'))
+  const ca={type:'response_item',payload:{role:'assistant',type:'message',phase:'final_answer',content:[{type:'output_text',text:'已经测试通过'}]}}
+  const cu={type:'response_item',payload:{role:'user',type:'message',content:[{type:'input_text',text:'按你的建议实现'}]}}
+  const codex=[{type:'session_meta',payload:{source:'cli'}},cu,ca,cu]
+  await writeFile(join(roots.codex,'rollout-more.jsonl'),codex.map(v=>JSON.stringify(v)).join('\n'))
+  const entries=await scan(['dsh','codex'],{},signal,roots)
+  assert.deepEqual(entries.find(e=>e.phrase==='按你的建议'),{phrase:'按你的建议',id:'P42',count:5,after:{plan:1,delivery:1}})
+  assert.doesNotMatch(JSON.stringify(entries),/内部细节/)
+})
 async function setup(t) {
   const dir=await realpath(await mkdtemp(join(tmpdir(),'personal-')))
   t.after(()=>rm(dir,{recursive:true,force:true}))

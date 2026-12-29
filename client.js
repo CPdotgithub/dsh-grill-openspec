@@ -24,7 +24,7 @@ window.__ModuleLoader__.load({
     const predictionModes={local:'本地预测 · 免费',flash:'DeepSeek Flash · 使用会话原文',off:'关闭'}
     const triggers={tab:'按 Tab 展开，再按 Tab 采纳',auto:'自动展开，按 Tab 采纳'}
     const predictionLengths={short:'精简 · 约 20 字',standard:'标准 · 约 40 字',long:'详细 · 约 100 字',auto:'自适应 · 按意图决定'}
-    const version='1.9.0'
+    const version='1.10.0'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -156,7 +156,7 @@ window.__ModuleLoader__.load({
       const key=await subtle.deriveKey({name:'PBKDF2',salt,iterations:600000,hash:'SHA-256'},base,
         {name:'AES-GCM',length:256},false,[bytes?'decrypt':'encrypt'])
       const algorithm={name:'AES-GCM',iv,additionalData:encode(portable)}
-      const compact=rows=>rows.map(({phrase,id,count})=>({phrase,id,count}))
+      const compact=rows=>rows.map(({phrase,id,count,after})=>({phrase,id,count,after}))
       if(bytes){
         const plain=await subtle.decrypt(algorithm,key,bytes.slice(28))
         return compact(JSON.parse(new TextDecoder().decode(plain)))
@@ -267,7 +267,8 @@ window.__ModuleLoader__.load({
       const transferButton=(text,fn)=>h('button',{type:'button',disabled:busy,onClick:fn},text)
       return h('details',{className:'gso-updates gso-dict',onToggle:e=>{if(e.currentTarget.open && !data.entries) send('status')}},
         h('summary',null,'个人口语词典',data.active?' · 已启用 '+data.active+' 条':' · 本机'),
-        h('p',null,'只分析所选来源的用户短消息。原文不上传、不另存。Web 读取 DSH 所在电脑的记录。'),
+        h('p',null,'在本机分析用户短消息和紧邻的上一条回复类型。只保存选中的口语、分类与计数，加密迁移时一并保留。Web 读取 DSH 所在电脑的记录。'),
+        entries.some(e=>e.after) && h('p',null,'已识别相邻回合的口语习惯。重复出现时用于下一句预测，清空词典可移除。'),
         !data.running && panelField('历史口语提炼模型',{local:'仅统计 · 不调用模型',...models},target,setChoice),
         !data.running && useModel && h('p',null,'固定使用所选模型的最高思考档，与日常优化独立。仅发送匹配到的预设短语、频次和意图共现计数，可能产生费用。'),
         data.analysis?.effort && h('p',{role:'status'},data.analysis.model+' · 最高档 '+data.analysis.effort+' · '+(data.running?'正在提炼…':'已完成提炼，请审核后保存')),
@@ -370,16 +371,17 @@ window.__ModuleLoader__.load({
         if(ignored && current.current.ready) recordVote(item,false)
         active.current?.abort();current.current.ready=false;show(null)
       }
-      async function select(withSkill=false){
+      async function select(withSkill=false,useLocal=false){
         const now=current.current
         const c=active.current
-        if(!now.ready || now.sessionId!==item.sessionId || now.rev!==item.rev || !c || c.signal.aborted || item.loading) return
-        if(item.collapsed){
+        if(!now.ready || now.sessionId!==item.sessionId || now.rev!==item.rev || !c || c.signal.aborted) return
+        if(useLocal ? !item.loading || !item.text || item.source!=='local' : item.loading) return
+        if(item.collapsed && !useLocal){
           if(!useFlash) return show({...item,collapsed:false})
           show({...item,loading:true})
           let result
           try { result=await rpc('predict',{request:predictionRequest('flash')},c.signal) }
-          catch { result=item }
+          catch { result={...item,loading:false} }
           if(!c.signal.aborted && current.current.ready && current.current.rev===rev && current.current.sessionId===sessionId)
             show(result?.text?{...result,rev,sessionId,collapsed:false}:null)
           return
@@ -423,7 +425,8 @@ window.__ModuleLoader__.load({
           h('strong',null,label),!item.collapsed && item.text,
           !item.loading && shortcuts?.observeFixedInput && h('kbd',null,'Tab'),action),
         h('button',{type:'button',onClick:()=>dismiss(),'aria-label':'忽略这条预测',title:'忽略这条预测'},'×'),
-        !item.collapsed && item.skill && h('button',{type:'button',title:'插入 /'+item.skill+' 和建议正文，发送前可编辑',onClick:()=>select(true)},'带技能填入'))
+        !item.collapsed && item.skill && h('button',{type:'button',title:'插入 /'+item.skill+' 和建议正文，发送前可编辑',onClick:()=>select(true)},'带技能填入'),
+        item.loading && item.source==='local' && item.text && h('button',{type:'button',title:'停止等待并填入这条本地建议',onClick:()=>select(false,true)},'本地建议 · '+item.text))
     }
     function Optimizer({input, inputActions, locked, rpc, sessionModel, sessionId, page=false}) {
       const [prefs, setPrefs] = useState(loadPrefs)

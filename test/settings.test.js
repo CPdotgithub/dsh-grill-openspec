@@ -29,7 +29,7 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
     assert.equal(method,'personal')
     calls.push(request)
     const {action}=request
-    if(action==='status') return {entries:[{phrase:'我希望',count:2,id:'P07'}],active:1}
+    if(action==='status') return {entries:[{phrase:'我希望',count:2,id:'P07',after:{plan:2}}],active:1}
     if(action==='passwordExport') return {file:'grill-password-sample.gdict'}
     if(action==='passwordPreview') return {preview:true,importId:'new',entries:request.entries,allowed:['P02','P07']}
     if(action==='export')return {file:'example.gdict',keyFile:'pair.key',paired:true}
@@ -93,6 +93,7 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   await crypt(secret)
   assert.equal(calls.at(-1).action,'passwordPreview')
   assert.equal(calls.at(-1).entries[0].id,'P07')
+  assert.equal(calls.at(-1).entries[0].after.plan,2)
   assert.ok(!JSON.stringify(calls).includes(secret))
   await button('保存并启用').onClick()
   assert.equal(calls.at(-1).importId,'new')

@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import {readFileSync} from 'node:fs'
 import {localSuggestion,predictor,predictionInput,habits} from '../prediction.js'
 import {recommendedSkill} from '../index.js'
+import {tendency,validCounts} from '../behavior.js'
 const user=text=>({user:true,text})
 const response=text=>({user:false,text})
 const change={id:'orders',next:'2.1 调整入口',done:1,total:2,number:'2.1'}
@@ -28,6 +29,41 @@ test('访谈问题、规格草案、任务与验收阶段按上下文推进，�
   assert.equal(localSuggestion({history:[user('继续开发')],changes:[change]}),undefined)
 })
 const owner={peer:{principal:{kind:'owner'}}}
+test('近期回复保留更多细节，长历史收缩且不切开 Unicode 代理对',()=>{
+  const rows=predictionInput([response('文'.repeat(499)+'结论'+'尾'.repeat(500)),user('甲'.repeat(198)+'😊'+'乙'.repeat(200)),response('旧'.repeat(500))])
+    .split('\n').map(t=>JSON.parse(t)[1])
+  assert.deepEqual(rows.map(s=>s.length),[160,319,800])
+  assert.ok(rows.every(s=>s.isWellFormed()))
+  assert.match(rows[2],/尾$/)
+})
+test('同类答复的相邻行为需要多数，已扫描的重复记录不能重复计票',()=>{
+  const advice=response('建议试用新版')
+  const history=[advice,user('按你的建议实现'),advice]
+  const entry={phrase:'按你的建议',id:'P42',count:1,after:{plan:1}}
+  assert.equal(tendency(history,[entry]),undefined)
+  assert.equal(tendency([...history,user('按你的建议做'),advice]),'落实具体建议')
+  const entries=[{...entry,count:5,after:{plan:5}}]
+  assert.equal(tendency([advice],entries),'落实具体建议')
+  assert.equal(tendency([response('测试失败')],entries),undefined)
+  assert.equal(tendency([advice],[...entries,{phrase:'是否测试',count:5,after:{plan:5}}]),undefined)
+  const input=predictionInput([advice],undefined,habits([advice],entries))
+  assert.match(input,/落实具体建议/)
+  assert.doesNotMatch(input,/按你的建议|plan|after|5/)
+  assert.equal(validCounts({plan:2,delivery:1},3),true)
+  for(const value of [{plan:2,result:2},{other:1},{plan:-1},{plan:1.1},[],null,{}])
+    assert.equal(validCounts(value,3),false)
+})
+test('只有空泛追问时隐藏模型建议',async()=>{
+  const {predict}=setup('继续优化。')
+  assert.deepEqual(await predict(owner,{sessionId:'s',mode:'flash'}),{})
+})
+test('不把待选方案、未完成的操作和审批当作用户已经确认',async()=>{
+  const req={sessionId:'s',mode:'flash'}
+  for(const answer of ['通过','A','B 吧，按这个方案实现','已审阅通过，开始下一步','选2，直接执行','按②办','我备份好了，帮我继续','认可方案一，开始做']){
+    assert.deepEqual(await setup(answer).predict(owner,req),{})
+  }
+  assert.equal((await setup('请比较 A 方案与 B 方案各自的风险。').predict(owner,req)).source,'flash')
+})
 test('多变更只在目标不明的续接场景要求选择，普通对话不被拦截',()=>{
   const set=[change,{...change,id:'other'}]
   assert.equal(run('如何安装插件','操作步骤如下',set).key,'usage')
@@ -273,5 +309,18 @@ for(const trigger of ['tab','auto']) test('预测使用版本校验，关闭、�
     assert.equal(press({code:'Escape'}),true)
     assert.equal(render(),null)
     assert.equal(writes.length,1)
+    session.running=true;render();session.running=false;render()
+    const pending=await load()
+    pending.props.ref.current=node
+    assert.equal(press(),true)
+    const fast=render().children[4]
+    assert.match(fast.children[0],/先看验收证据/)
+    await fast.props.onClick()
+    assert.ok(requests.at(-1).signal.aborted)
+    settle({...result,text:'晚到的回复',source:'flash'})
+    await new Promise(r=>setImmediate(r))
+    assert.equal(render(),null)
+    assert.equal(writes.length,2)
+    assert.equal(writes[1][0],result.text)
   }
 })

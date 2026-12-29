@@ -9,7 +9,7 @@ const fresh=()=>randomBytes(16).toString('hex')
 const fail=code=>{throw new Error(code)}
 const requireThat=(ok,code='invalidFile')=>{if(!ok) fail(code)}
 const hash=s=>createHash('sha256').update(s).digest('hex')
-const compact=rows=>rows.map(({phrase,id,count})=>({phrase,id,count}))
+const compact=rows=>rows.map(({phrase,id,count,after})=>({phrase,id,count,after}))
 const equal=(a,b)=>JSON.stringify(compact(a).sort(order))===JSON.stringify(compact(b).sort(order))
 const order=(a,b)=>a.phrase<b.phrase?-1:a.phrase>b.phrase?1:0
 

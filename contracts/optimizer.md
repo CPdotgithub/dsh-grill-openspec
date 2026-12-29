@@ -1,4 +1,8 @@
-# grillSpec RPC v1.9.0
+# grillSpec RPC v1.10.0
+
+按需模式等待 Flash 时若 hint 有本地候选，可显式点击本地正文，校验修订号后填入并丢弃迟到的回复。明显代替用户表决、审批及无实际内容的模型答复按无建议处理。
+
+词典条目可附带 after，按相邻助手回复类型 plan、result、delivery、blocked、question 记录正整数次数，合计不超过该条目的 count。仅主机扫描和导入预览提供数据，客户端保存时不可覆盖计数。加密导入导出与同步保留计数。预测只附带固定类别，最多一个偏好方向。
 
 优化响应也接受非空 brief 字符串数组，与 items 共用同一校验。模型不得将模板建议写入用户要求。按项对照限制、顺序、语气和内容，无法通过保护检查时返回原文整理结果与 reason。Auto 推断的范围不构成硬限制。可选对比预览只在客户端内存处理，不增加 RPC，不持久化原文或改写。
 
@@ -18,7 +22,7 @@ P02 在允许时根据会话技能目录追加一条用户可见的 DSH 访谈�
 
 会话目录只从主机工作区注册表获取。支持旧版 path 和 DSH 0.4 的默认环境主目录，会话目录不匹配时放弃上下文。
 
-仅 owner。接收 sessionId 和 mode（local、hint 或 flash）。主机自行解析会话和工作区。仅在最近一轮完整回复后返回 {text, id, source}，可附带 stage、skill。hint 仅执行本地判断，无本地模板且可以请求 Flash 时返回 {available:true}。无候选时返回空对象。默认本地，不接收草稿。显式启用 flash 后，仅通过 deepseek-official 的 Flash 非思考模式，按时间顺序附上当前会话最多十二条消息原文片段（各 320 个 UTF-16 单元）、固定类别的习惯提示、匹配变更信息（下一项最多 160 单元）或变更汇总计数。predictionLength 支持 short、standard（默认）、long、auto，输出上限分别为 40、64、160、256 tokens。生成、忽略和采纳都不会提交消息。
+仅 owner。接收 sessionId 和 mode（local、hint 或 flash）。主机自行解析会话和工作区。仅在最近一轮完整回复后返回 {text, id, source}，可附带 stage、skill。hint 仅执行本地判断，无本地模板且可以请求 Flash 时返回 {available:true}。无候选时返回空对象。默认本地，不接收草稿。显式启用 flash 后，仅通过 deepseek-official 的 Flash 非思考模式，按时间顺序附上当前会话最多十二条消息原文片段（最新答复 800、较早答复 160、用户消息 320 个 UTF-16 单元）、固定类别的习惯提示、匹配变更信息（下一项最多 160 单元）或变更汇总计数。predictionLength 支持 short、standard（默认）、long、auto，输出上限分别为 40、64、160、256 tokens。生成、忽略和采纳都不会提交消息。
 
 预测独立使用当前会话已发生的问答和启用词典命中的类别，不从 RPC 接收个人习惯。客户端采纳与忽略反馈仅按模板计数，低采纳方向只折叠为按需，不写入服务端。
 

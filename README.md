@@ -2,9 +2,9 @@
 
 在 DeepSeek Harness（DSH）的聊天输入框下方点 **优化**，把一句开发需求整理成可编辑、可撤销的任务提示词。默认开启 **Auto**，结合当前草稿、近期对话和 OpenSpec 进度，匹配 [P01–P44 共 44 个模板](docs/templates.md)。支持手动切换、指定模型和本地模板。插件不会替你发送消息。
 
-[下载 v1.9.0](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.9.0) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
+[下载 v1.10.0](https://github.com/CPdotgithub/dsh-grill-openspec/releases/tag/v1.10.0) · [首次验证](#首次验证) · [模型与隐私](#模型与隐私) · [升级与卸载](#升级与卸载) · [常见问题](#常见问题) · [MIT 许可](LICENSE)
 
-**v1.9.0 [预测下一句](#预测下一句)**　DSH Web 和 Desktop 在回复结束后显示一条可编辑的建议。默认在本地预测，可选用 DeepSeek Flash 根据当前对话原文片段生成。按 Tab 展开，再按 Tab 填入。完整配置位于 **DSH 设置 → 提示词优化**。
+**v1.10.0 [预测下一句](#预测下一句)**　DSH Web 和 Desktop 在回复结束后显示一条可编辑的建议。默认在本地预测，可选用 DeepSeek Flash 根据当前对话原文片段生成。按 Tab 展开，再按 Tab 填入。完整配置位于 **DSH 设置 → 提示词优化**。
 
 **[历史口语最高档提炼](#个人口语词典)**　可用 DeepSeek Flash 的 `max` 档审核预设短语的模板关联，逐条查看判断依据。仅在你点击提炼时调用模型。日常优化仍可用快速档。
 
@@ -32,15 +32,15 @@ https://github.com/CPdotgithub/dsh-grill-openspec
 
 > **Web 和 Desktop 要分别安装。** 两者使用不同的配置目录（profile）。只用桌面版就在桌面版安装一次。若浏览器连接的是远程 DSH，插件运行在远程主机上，GitHub 访问和本地文件路径都以该主机为准。
 
-### 固定安装 v1.9.0
+### 固定安装 v1.10.0
 
 仓库地址会在安装时解析默认分支。希望所有设备使用相同发布版本时，在同一个 **包名或地址** 输入框改填下面的安装包直链，后续步骤相同。两种地址任选其一。
 
 ```text
-https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-grill-openspec-1.9.0.tgz
+https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.10.0/dsh-grill-openspec-1.10.0.tgz
 ```
 
-[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-grill-openspec-1.9.0.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-grill-openspec-1.9.0-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/SHA256SUMS.txt)
+[下载安装包 .tgz](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.10.0/dsh-grill-openspec-1.10.0.tgz) · [下载源码 .zip](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.10.0/dsh-grill-openspec-1.10.0-source.zip) · [SHA-256 校验清单](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.10.0/SHA256SUMS.txt)
 
 ### 从本地文件安装
 
@@ -48,10 +48,10 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-g
 
 | 下载内容 | 操作 | 「包名或地址」填写示例 |
 | --- | --- | --- |
-| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.9.0.tgz` |
-| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.9.0.tgz` |
-| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.9.0` |
-| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.9.0` |
+| macOS 安装包 | 保留 .tgz，无需解压 | `/Users/alex/Plugins/dsh-grill-openspec-1.10.0.tgz` |
+| Windows 安装包 | 保留 .tgz，无需解压 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.10.0.tgz` |
+| macOS 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `/Users/alex/Plugins/dsh-grill-openspec-1.10.0` |
+| Windows 源码 ZIP | 解压，找到包含 package.json 的文件夹 | `C:\Users\Alex\Plugins\dsh-grill-openspec-1.10.0` |
 
 - **macOS** 在访达中选中文件或目录，按 **⌥ Option + ⌘ Command + C** 复制路径。若浏览器自动解压了 .tgz，可改用源码 ZIP。
 - **Windows** 在资源管理器中右键选择「复制文件地址」或「复制为路径」，粘贴时去掉可能带上的外层双引号。
@@ -65,15 +65,15 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-g
 
 ## 预测下一句
 
-1. 安装包含此功能的 v1.9.0 包，打开 **DSH 设置 → 提示词优化 → 工作阶段 → Auto**，模板保持按阶段匹配，勾选「参考当前会话和 OpenSpec 进度」。
+1. 安装包含此功能的 v1.10.0 包，打开 **DSH 设置 → 提示词优化 → 工作阶段 → Auto**，模板保持按阶段匹配，勾选「参考当前会话和 OpenSpec 进度」。
 2. 在 **下一句预测 → 预测方式** 选择「本地预测」「DeepSeek Flash · 使用会话原文」或「关闭」。默认本地。使用 Flash 时请在 DSH 配好官方 DeepSeek 供应商，并将「优化模型」设为「优先 Flash」或其他非本地选项。即使主聊天使用其他模型，预测也仅尝试官方 Flash。Web 和 Desktop 分别设置。
-3. 在 **建议展示方式** 选择「按 Tab 展开，再按 Tab 采纳」（默认）或「自动展开，按 Tab 采纳」。保持会话在前台。收到新回复后，输入框为空且没有附件、引用或排队消息时，等待约 350 毫秒开始本地判断。按需模式先显示推荐阶段和可用技能，按 Tab 或点击展开才请求已选的 Flash，自动模式会直接请求并展示。
+3. 在 **建议展示方式** 选择「按 Tab 展开，再按 Tab 采纳」（默认）或「自动展开，按 Tab 采纳」。保持会话在前台。收到新回复后，输入框为空且没有附件、引用或排队消息时，等待约 350 毫秒开始本地判断。按需模式先显示推荐阶段和可用技能，按 Tab 或点击展开才请求已选的 Flash，自动模式会直接请求并展示。按需等待时如果已有本地候选，点击「本地建议」可直接填入并停止等待，已发出的请求仍可能计费。
 4. 展开后按 Tab 或点击建议只填入正文。需要指定技能时，点 **带技能填入**，草稿会同时包含可见的 `/技能名`。例如项目已配置 `openspec-propose`，且需求访谈已结束时，可能显示「P05 · 规格规划 · /openspec-propose」。用户不必手写技能名。插件从 DSH 会话目录核对技能，仅推荐已适配且可调用的技能。外部访谈技能不可用时可用内置 `/grill-openspec`。阶段不明确或缺少对应技能时不强行指定。
 5. 可编辑、继续点优化或手动发送。输入文字、按 Esc 或点 × 可忽略。插件只在当前会话的空编辑器中处理尚未被占用的按键。输入法组词、弹窗和 Shift+Tab 不触发。若宿主占用快捷键，可用鼠标操作。打开旧会话、清空草稿不会额外触发。
 
 例如，梳理需求还有待定项时，建议请助手按 Grill with Docs 一次澄清一个关键问题。OpenSpec 有明确的下一项时，建议核对依赖或验收条件。多个变更无法区分时可先询问目标。预测本身不运行技能、修改项目或执行任务。模型可能误判，发送前请核对。
 
-**数据范围**　仅主机所有者可用。本地模式在 DSH 主机结合当前会话、项目进度和已启用词典生成建议。开启 Flash 并请求预测时，按时间顺序发送当前会话最近至多 12 条消息的原文片段，每条最多 320 个 UTF-16 单元，长文本取首尾。还会附带固定类别的习惯提示。匹配唯一变更时附带变更 ID、文档存在标记、进度及下一任务前 160 个单元。未能确定目标时只给出变更总数和有待办的变更数。片段不脱敏，可能包含聊天中提到的敏感信息。不会附加输入中的草稿、附件、工具记录、推理块、其他会话、个人词典或项目文件全文。敏感会话请提前切换为本地预测或关闭。
+**数据范围**　仅主机所有者可用。本地模式在 DSH 主机结合当前会话、项目进度和已启用词典生成建议。开启 Flash 并请求预测时，按时间顺序发送当前会话最近至多 12 条消息的原文片段，最新助手回复最多 800 个 UTF-16 单元，较早的助手回复各 160，用户消息各 320，长文本取首尾。还会附带固定类别的习惯提示。匹配唯一变更时附带变更 ID、文档存在标记、进度及下一任务前 160 个单元。未能确定目标时只给出变更总数和有待办的变更数。片段不脱敏，可能包含聊天中提到的敏感信息。不会附加输入中的草稿、附件、工具记录、推理块、其他会话、个人词典或项目文件全文。敏感会话请提前切换为本地预测或关闭。
 
 **预测长度**　只控制 Flash 对下一句的预测。精简、标准、详细分别建议约 20、40、100 字，自适应由模型决定，四档的硬上限依次为 40、64、160、256 个 tokens。默认标准。超过长度导致截断时，不插入残句。手动优化的长度另行设置。
 
@@ -85,12 +85,15 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-g
 
 ### 个性化与反馈
 
+- **升级后启用历史习惯**　进入「设置 → 提示词优化 → 个人口语词典」，选择 Codex、DSH 或两者，分析后检查预览，再点「保存并启用」。旧词典继续可用，重新分析才会补充新的关联次数。加密导出、导入与私有同步都会保留这些计数。历史模型提炼仍单独使用最高思考档。
+- 插件在本机区分方案、结果、交付、受阻和待确认情形，统计每类答复后紧接着出现的常用说法。某方向至少重复两次且占已识别方向的多数时，才给 Flash 一条固定类别提示。不会把相关次数当作授权。清空个人词典会移除保存的关联，不影响当前会话中已发生的消息。
+
 - 插件从本会话已发生的用户消息识别重复习惯，例如倾向直接落实建议、要求真实测试、关注安装步骤或效果对比。已启用的本机词典可补充意图类别。预测不主动扫描其他会话，也不把词典原文或采纳计数发给模型。
 - 优先使用明确提到的变更。需要续接任务时，会检查回复提到的变更和未完成项。目标仍有歧义才提示选择。安装、调研和普通问答可继续预测。
 - 展开后采纳记 +1，主动忽略记 −1，按模板在当前客户端保存 −3 至 3 的分数。达到 −3 时，该方向自动改为按需展开。再次采纳可以恢复。直接打字、未展开和写入失败不计分。可在「下一句预测」点 **清空采纳偏好**。采纳不等于授权执行。
 - 切换到 Flash 前请确认接受发送上述原文片段。对话中含敏感信息时请使用本地模式或关闭预测。
 
-**实测结论**　同一段历史会话的 25 个节点，上一轮仅看对话时命中 2 次。补入当时已提交的 OpenSpec 进度后，旧逻辑在 15 处只提示选择变更，命中 0 次。新版结合口语与进度后命中 6 次，中位延迟 579 毫秒，缓存命中率 56.18%，该轮估算 0.01476 元。小样本仍容易漏掉新话题，建议先用按需展开。[查看对照方法、计费和限制](docs/verification.md)。
+**v1.10.0 实测**　128 个 Codex 和 DSH 历史节点上，两版各请求 Flash 126 次。放宽等待进行盲评，核心意图命中 10 → 16 次。为避免代选方案和虚构审批，增加过滤并在同一批结果上复核，新版保留 14 次命中，覆盖率 92.97% → 67.97%，展示后命中率 8.40% → 16.09%。按实际标准档 2.4 秒超时和本地回退估算，命中 8 → 9 次。缓存命中率下降、用量费用增加，建议先用按需展开。[查看对照方法、延迟、计费与局限](docs/verification.md)。
 
 ## 首次验证
 
@@ -123,13 +126,13 @@ https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-g
 | 保留原纠正 | 已保存的非默认映射优先于本轮建议。 |
 | 手动选择 | 本次在预览中做出的调整，仍需点击保存才会生效。 |
 
-**数据范围**　只统计预设中文短语，每条短消息对同一短语最多计一次。当前支持 DSH 的 `session*.jsonl` 和 Codex CLI、编辑器或桌面端的 `rollout-*.jsonl`，包括支持的 Zstandard 压缩记录。默认读取 `~/.dsh/sessions` 和 `~/.codex/sessions`，也遵循主机的 `DSH_HOME` 和 `CODEX_HOME`。仅分析符合条件的主会话用户文本，每条不超过 300 个 UTF-16 单元。每个来源最多处理 500 个文件，一次分析最多 3 分钟。跳过子代理、非用户内容、部分敏感模式和不支持的格式。没有找到记录时，检查主机账号、目录和文件格式。仅存在于云端或数据库中的会话无法分析。
+**数据范围**　只统计预设中文短语，每条短消息对同一短语最多计一次。当前支持 DSH 的 `session*.jsonl` 和 Codex CLI、编辑器或桌面端的 `rollout-*.jsonl`，包括支持的 Zstandard 压缩记录。默认读取 `~/.dsh/sessions` 和 `~/.codex/sessions`，也遵循主机的 `DSH_HOME` 和 `CODEX_HOME`。分析符合条件的主会话用户短消息（每条不超过 300 个 UTF-16 单元），并在本机识别紧邻的上一条完整助手答复类型。每个来源最多处理 500 个文件，一次分析最多 3 分钟。跳过子代理、工具输出、部分敏感模式和不支持的格式。没有找到记录时，检查主机账号、目录和文件格式。仅存在于云端或数据库中的会话无法分析。
 
-**存储与隐私**　预览只在内存中。保存后，当前 DSH 配置目录下的 `grill-personal-v1.json` 只包含预设短语、计数、模板编号和纠正标记。词典仅允许调研、访谈、设计、性能、检查及续接等方向，不能配置发布、归档或实施授权。只有明确点击最高档提炼后，才会向选定模型发送命中的预设短语、命中次数和预设意图类别的共现计数，可能产生费用。统计反映你的表达习惯，不含历史原文、对话文件名、已保存的词典或密钥。模型仅建议模板关联，不会添加自定义词条或改写历史。已有偏离默认映射的人工纠正优先保留。仅统计模式与日常个人匹配不调用提炼模型。普通模型优化仍会按设置发送当前草稿。词典为本机明文文件，请注意主机账号和备份权限。
+**存储与隐私**　预览只在内存中。保存后，当前 DSH 配置目录下的 `grill-personal-v1.json` 只包含预设短语、频次、上一轮答复类别的关联次数、模板编号和纠正标记。词典仅允许调研、访谈、设计、性能、检查及续接等方向，不能配置发布、归档或实施授权。只有明确点击最高档提炼后，才会向选定模型发送命中的预设短语、命中次数和预设意图类别的共现计数，可能产生费用。统计反映你的表达习惯，不含历史原文、对话文件名、已保存的词典或密钥。模型仅建议模板关联，不会添加自定义词条或改写历史。已有偏离默认映射的人工纠正优先保留。仅统计模式与日常个人匹配不调用提炼模型。普通模型优化仍会按设置发送当前草稿。词典为本机明文文件，请注意主机账号和备份权限。
 
 ## 加密导入导出与私有同步
 
-在两端安装 v1.9.0，打开 **DSH 设置 → 提示词优化 → 个人口语词典 → 加密导入导出与私有同步**。只有主机所有者可用。使用远程 Web 时，导出目录属于运行 DSH 的主机，也可以使用下载链接将密文保存到当前设备。
+在两端安装 v1.10.0，打开 **DSH 设置 → 提示词优化 → 个人口语词典 → 加密导入导出与私有同步**。只有主机所有者可用。使用远程 Web 时，导出目录属于运行 DSH 的主机，也可以使用下载链接将密文保存到当前设备。
 
 ### Windows 导出，Mac 输密码导入
 
@@ -246,7 +249,7 @@ v1.5.0 已导出的文件仍需要原配对密钥。如果源设备还保留词�
 
 检查请求只访问本项目的 GitHub 发布地址，不附带聊天内容或项目文件。安装仅允许 DSH 主机所有者发起。下载新旧版本并核对各自的 SHA-256 后，由 DSH 自带的插件管理器安装。若安装失败且磁盘版本已改变，会尝试恢复旧版。校验清单与包同源，不能防止发布账号失陷。安装包存放在当前 profile 的 `.grill-updates` 目录，请保留正在引用的文件。
 
-**从 v1.2.0 或更早版本升级**，首次需用下面的安装方式升级到 v1.9.0。之后才有内置更新入口。这个入口与 DSH 原生插件列表的「更新」分开工作。通过它更新后，安装来源会变为校验过的本地包。希望保持 npm 来源的用户应使用支持 npm 检查的 DSH 原生管理器。
+**从 v1.2.0 或更早版本升级**，首次需用下面的安装方式升级到 v1.10.0。之后才有内置更新入口。这个入口与 DSH 原生插件列表的「更新」分开工作。通过它更新后，安装来源会变为校验过的本地包。希望保持 npm 来源的用户应使用支持 npm 检查的 DSH 原生管理器。
 
 **图形界面升级**。先在「插件 → 已安装」查看当前版本，保存要保留的草稿和模型选择。若 DSH 提示「该插件已安装」，在插件详情中卸载旧版，然后按[安装步骤](#安装)填入新版发布包直链或仓库地址。按提示重启，再做一次[首次验证](#首次验证)。如需回退，可从 [Releases](https://github.com/CPdotgithub/dsh-grill-openspec/releases) 找到旧版 .tgz 重新安装。
 
@@ -270,7 +273,7 @@ v1.5.0 已导出的文件仍需要原配对密钥。如果源设备还保留词�
 
 ## 命令行安装
 
-适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.9.0 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.9.0/dsh-grill-openspec-1.9.0.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
+适合没有图形安装入口的版本或需要脚本安装的环境。先启动一次目标客户端完成初始化。将 [v1.10.0 安装包](https://github.com/CPdotgithub/dsh-grill-openspec/releases/download/v1.10.0/dsh-grill-openspec-1.10.0.tgz) 保存在固定目录，**在该目录打开终端**。命令中的当前目录必须能找到这个 .tgz 文件。选择对应系统与客户端执行即可。
 
 <details>
 <summary>macOS · Desktop 和 Web</summary>
@@ -279,14 +282,14 @@ v1.5.0 已导出的文件仍需要原配对密钥。如果源设备还保留词�
 
 ```sh
 DSH="/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh"
-"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.9.0.tgz"
+"$DSH" plugin --profile desktop add "$PWD/dsh-grill-openspec-1.10.0.tgz"
 "$DSH" plugin --profile desktop list dsh-grill-openspec
 ```
 
 **Web** 在运行 Web 服务的主机上使用支持 Web 的 DSH CLI 和 pnpm。
 
 ```sh
-dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.9.0.tgz"
+dsh plugin --profile web add "$PWD/dsh-grill-openspec-1.10.0.tgz"
 dsh plugin --profile web list dsh-grill-openspec
 ```
 
@@ -304,20 +307,20 @@ if (!(Test-Path -LiteralPath $dsh)) {
   if (!$exe) { throw '请先启动 DeepSeek Harness，或直接指定桌面版 dsh.cmd 的完整路径。' }
   $dsh = Join-Path (Split-Path $exe) 'resources\runtime\cli\bin\dsh.cmd'
 }
-& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.9.0.tgz).Path
+& $dsh plugin --profile desktop add (Resolve-Path .\dsh-grill-openspec-1.10.0.tgz).Path
 & $dsh plugin --profile desktop list dsh-grill-openspec
 ```
 
 **Web** 使用支持 Web 的 DSH CLI 和 pnpm。
 
 ```powershell
-dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.9.0.tgz).Path
+dsh.cmd plugin --profile web add (Resolve-Path .\dsh-grill-openspec-1.10.0.tgz).Path
 dsh.cmd plugin --profile web list dsh-grill-openspec
 ```
 
 </details>
 
-列表中应出现 `dsh-grill-openspec@1.9.0`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
+列表中应出现 `dsh-grill-openspec@1.10.0`。安装后重启对应客户端。若 Web 由终端启动，请在原服务退出后运行 `dsh web`。
 
 ## npm 发布状态
 
