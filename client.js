@@ -3,7 +3,28 @@ window.__ModuleLoader__.load({
   factory(require) {
     const { createElement: h, useState, useRef, useLayoutEffect } = require('react')
     const prefKey = 'dsh-grill-openspec:2'
-    const version='1.8.1'
+    const listeners=new Set()
+    const feedbackKey='dsh-grill-openspec:feedback:1'
+    function feedback() {
+      const votes={}
+      try {
+        const saved=JSON.parse(localStorage.getItem(feedbackKey))
+        for(const [id,value] of Object.entries(saved||{}))
+          if(/^P(0[1-9]|[1-3]\d|4[0-4])$/.test(id) && Number.isInteger(value) && Math.abs(value)<=3)
+            votes[id]=value
+      } catch {}
+      return votes
+    }
+    function recordVote(item,accepted) {
+      if(!item?.id || item.collapsed || item.loading) return
+      const votes=feedback()
+      votes[item.id]=Math.max(-3,Math.min(3,(votes[item.id]||0)+(accepted?1:-1)))
+      try {localStorage.setItem(feedbackKey,JSON.stringify(votes))} catch {}
+    }
+    const predictionModes={local:'本地预测 · 免费',flash:'DeepSeek Flash · 使用会话原文',off:'关闭'}
+    const triggers={tab:'按 Tab 展开，再按 Tab 采纳',auto:'自动展开，按 Tab 采纳'}
+    const predictionLengths={short:'精简 · 约 20 字',standard:'标准 · 约 40 字',long:'详细 · 约 100 字',auto:'自适应 · 按意图决定'}
+    const version='1.9.0'
     const releasePage='https://github.com/CPdotgithub/dsh-grill-openspec/releases'
     const updateErrors={
       network:'无法访问发布文件，请稍后重试。',busy:'正在更新，请稍候。',owner:'只有 DSH 主机所有者可以更新。',
@@ -44,6 +65,10 @@ window.__ModuleLoader__.load({
         stage: /^(auto|grill|explore|propose|apply|verify|fix|design|ui|performance|diagnose|release|archive|experiment|maintain|resume)$/.test(p?.stage) ? p.stage : 'auto',
         template: /^P(0[1-9]|[1-3]\d|4[0-4])$/.test(p?.template) ? p.template : '',
         context: p?.context!==false,
+        prediction:Object.hasOwn(predictionModes,p?.prediction)?p.prediction:'local',
+        trigger:p?.trigger==='auto'?'auto':'tab',
+        predictionLength:Object.hasOwn(predictionLengths,p?.predictionLength)?p.predictionLength:'standard',
+        dailyLimit:Number.isSafeInteger(p?.dailyLimit)&&p.dailyLimit>0?p.dailyLimit:0,
         autoCheck:p?.autoCheck!==false,
         preview:p?.preview===true,
         route: typeof route === 'string' ? route : 'flash',
@@ -90,6 +115,17 @@ window.__ModuleLoader__.load({
     .gso .gso-transfer input{box-sizing:border-box;width:100%;font:inherit;color:inherit;background:transparent;padding:7px;border:1px solid #8886;border-radius:6px}
     .gso .gso-transfer p{margin:8px 0;user-select:text}
     .gso p{font-size:12px;opacity:.8;margin:14px 0;overflow-wrap:anywhere}
+    .gso.gso-settings{display:block;box-sizing:border-box;width:100%;max-width:820px;margin:0 auto;padding:8px 6px 36px;line-height:1.6;white-space:normal;overflow-wrap:anywhere}
+    .gso-settings h2{margin:0;font-size:19px;letter-spacing:-.02em}
+    .gso-settings h3{margin:0 0 6px;font-size:15px}
+    .gso-settings .gso-group{margin:18px 0;padding:17px 18px;border:1px solid #8884;border-radius:14px;min-width:0}
+    .gso-settings .gso-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(216px,100%),1fr));column-gap:18px}
+    .gso-settings .gso-grid label{min-width:0;margin-top:10px}
+    .gso-settings .gso-grid input{font:inherit;color:inherit;background:transparent;border:1px solid #8886;border-radius:8px;padding:8px;min-width:0}
+    .gso-settings p{margin:8px 0}
+    .gso-settings .gso-updates{margin-top:14px}
+    .gso-settings .gso-updates button{margin-top:5px;height:auto;min-height:30px;white-space:normal}
+    .gso-settings .gso-meter{font-variant-numeric:tabular-nums;background:#8881;border-radius:8px;padding:10px 12px}
     .gso .gso-done{background:#245dcc;color:white;float:right;height:34px;padding:0 18px}
     .gso .gso-note{position:absolute;bottom:calc(100% + 5px);right:0;z-index:10;min-width:180px;max-width:min(330px,70vw);padding:9px 12px;border:1px solid #8884;background:Canvas;color:CanvasText;border-radius:10px;box-shadow:0 4px 20px #0002;font-size:12px;white-space:normal;cursor:pointer}
     @media(max-width:820px){.gso .gso-caption{display:none}.gso .gso-opt{padding:0 3px}}
@@ -281,13 +317,122 @@ window.__ModuleLoader__.load({
         confirm && h('button',{type:'button',onClick:()=>setConfirm(false)},'取消'))
     }
 
-    function Optimizer({useInput, inputActions, locked, rpc, sessionModel, sessionId}) {
-      const input = useInput(s => s)
+    function Prediction({session,input,sessionId,inputActions,rpc,shortcuts}) {
+      const [prefs,setPrefs]=useState(loadPrefs)
+      const [item,show]=useState(null)
+      const armed=useRef(false)
+      const current=useRef(null)
+      const active=useRef(null)
+      const bar=useRef(null)
+      const useFlash=prefs.prediction==='flash' && prefs.route!=='local'
+      const onDemand=prefs.trigger==='tab'
+      const predictionRequest=mode=>({sessionId,mode,predictionLength:prefs.predictionLength,dailyLimit:prefs.dailyLimit})
+      const idle=session?.sessionId===sessionId && !session.running && !session.blank && !session.removed && !session.subagent &&
+        (!session.openState || session.openState==='open') && !session.awaitingFirstTurn && !session.pendingSubmissions?.length &&
+        !session.lastAgentError && !session.promptError
+      const enabled=prefs.context && prefs.prediction!=='off' && prefs.stage==='auto' && !prefs.template
+      const ready=enabled && idle && input?.phase==='plain' && input.draft==='' && !input.occurrences.length &&
+        !input.queue?.length && !input.attachmentIds?.length
+      const rev=input?.draftRev
+      current.current={ready,rev,sessionId}
+      useLayoutEffect(()=>{
+        listeners.add(setPrefs)
+        const refresh=e=>{if(e.key===prefKey)setPrefs(loadPrefs())}
+        window.addEventListener?.('storage',refresh)
+        return ()=>{listeners.delete(setPrefs);window.removeEventListener?.('storage',refresh)}
+      },[])
+      useLayoutEffect(()=>{
+        show(null)
+        if(session?.running){armed.current=enabled;return}
+        if(!ready || !armed.current){armed.current=false;return}
+        const c=active.current=new AbortController()
+        const timer=setTimeout(async()=>{
+          if(c.signal.aborted || !armed.current) return
+          armed.current=false
+          if(globalThis.document?.hidden) return
+          try {
+            const votes=feedback()
+            const checkFirst=useFlash && (onDemand || Object.values(votes).includes(-3))
+            const request=predictionRequest(useFlash?(checkFirst?'hint':'flash'):'local')
+            let result=await rpc('predict',{request},c.signal)
+            const collapsed=onDemand || votes[result?.id]===-3
+            if(checkFirst && !collapsed && !c.signal.aborted && (result?.text || result?.available))
+              result=await rpc('predict',{request:predictionRequest('flash')},c.signal)
+            const now=current.current
+            if(!c.signal.aborted && now.ready && now.sessionId===sessionId && now.rev===rev && (result?.text || result?.available))
+              show({...result,rev,sessionId,collapsed})
+          } catch { /* Suggestions are optional on older hosts. */ }
+        },350)
+        return ()=>{clearTimeout(timer);c.abort()}
+      },[ready,enabled,sessionId,rev,session?.running,prefs.prediction,prefs.route,onDemand])
+      const visible=ready && item && item.rev===rev && item.sessionId===sessionId
+      function dismiss(ignored=true){
+        if(ignored && current.current.ready) recordVote(item,false)
+        active.current?.abort();current.current.ready=false;show(null)
+      }
+      async function select(withSkill=false){
+        const now=current.current
+        const c=active.current
+        if(!now.ready || now.sessionId!==item.sessionId || now.rev!==item.rev || !c || c.signal.aborted || item.loading) return
+        if(item.collapsed){
+          if(!useFlash) return show({...item,collapsed:false})
+          show({...item,loading:true})
+          let result
+          try { result=await rpc('predict',{request:predictionRequest('flash')},c.signal) }
+          catch { result=item }
+          if(!c.signal.aborted && current.current.ready && current.current.rev===rev && current.current.sessionId===sessionId)
+            show(result?.text?{...result,rev,sessionId,collapsed:false}:null)
+          return
+        }
+        const prefix=withSkill && item.skill?'/'+item.skill+'\n':''
+        if(inputActions.insertText(prefix+item.text,{start:0,end:0,draftRev:item.rev})) recordVote(item,true)
+        dismiss(false)
+      }
+      useLayoutEffect(()=>{
+        if(!visible || !shortcuts?.observeFixedInput) return
+        return shortcuts.observeFixedInput(event=>{
+          if(event.type!=='keydown') return
+          const {gesture:g,context:ctx}=event
+          if(!['Tab','Escape'].includes(g.code) || g.repeat || g.composing || g.defaultPrevented || g.secondCode ||
+             g.control || g.alt || g.shift || g.meta || ctx.modal || ctx.region!=='editable') return
+          const editor=ctx.target?.closest?.('[data-composer-input]')
+          if(!editor || editor.hasAttribute('data-composer-composing') || !bar.current ||
+             editor.closest('[data-conversation-session]')?.dataset.conversationSession!==sessionId ||
+             !editor.closest('[data-composer-seat]')?.contains(bar.current)) return
+          if(g.code==='Tab' && item.loading) return
+          event.consume()
+          if(g.code==='Escape') dismiss()
+          else select()
+        })
+      },[visible,item,shortcuts,sessionId,prefs.predictionLength,prefs.dailyLimit])
+      if(!visible) return null
+      const label=item.stage?[item.id,item.stage,item.skill && '/'+item.skill].filter(Boolean).join(' · '):'下一句'
+      const action=item.loading?'正在预测…':item.collapsed?'展开':'采纳'
+      return h('div',{className:'gso-next',ref:bar,onKeyDown:e=>{if(e.key==='Escape'){e.stopPropagation();dismiss()}}},
+        h('style',null,`
+          .gso-next{display:flex;align-items:center;gap:4px;max-width:100%;margin:5px 0;padding:5px 8px;border:1px solid #80808045;border-radius:12px;color:var(--dsw-alias-label-secondary,inherit);font:inherit}
+          .gso-next button{font:inherit;font-size:13px;line-height:1.5;background:transparent;border:none;border-radius:7px;color:inherit;padding:5px 8px;cursor:pointer;text-align:left;overflow-wrap:anywhere}
+          .gso-next button:first-of-type{flex:1;min-width:0}
+          .gso-next kbd{display:inline-block;font:inherit;font-size:11px;border:1px solid #80808060;border-radius:4px;padding:0 4px;margin:0 4px 0 8px}
+          .gso-next button:hover{background:var(--dsw-alias-interactive-bg-hover,#8882)}
+          .gso-next button:focus-visible{outline:2px solid #668ff9}
+          .gso-next strong{font-size:12px;color:var(--dsw-alias-state-business-primary,#5181ea);margin-right:9px}
+        `),
+        h('button',{type:'button',disabled:item.loading,title:item.collapsed?(useFlash?'请求 DeepSeek Flash 预测':'展开本地预测'):
+          '采纳为可编辑草稿 · '+(item.source==='flash'?'DeepSeek Flash':'本地预测'),onClick:()=>select()},
+          h('strong',null,label),!item.collapsed && item.text,
+          !item.loading && shortcuts?.observeFixedInput && h('kbd',null,'Tab'),action),
+        h('button',{type:'button',onClick:()=>dismiss(),'aria-label':'忽略这条预测',title:'忽略这条预测'},'×'),
+        !item.collapsed && item.skill && h('button',{type:'button',title:'插入 /'+item.skill+' 和建议正文，发送前可编辑',onClick:()=>select(true)},'带技能填入'))
+    }
+    function Optimizer({input, inputActions, locked, rpc, sessionModel, sessionId, page=false}) {
       const [prefs, setPrefs] = useState(loadPrefs)
       const [models, setModels] = useState({})
       const [library, setLibrary] = useState({templates:[],stages:{}})
       const [pending, setPending] = useState(null)
       const [hint, setHint] = useState('')
+      const [usage,setUsage]=useState(null)
+      const [feedbackNote,setFeedbackNote]=useState('')
       const [busy, setBusy] = useState(false)
       const [undo, setUndo] = useState(null)
       const [note, setNote] = useState('')
@@ -296,6 +441,12 @@ window.__ModuleLoader__.load({
       const [notice,setNotice]=useState('')
       const [confirmVersion,setConfirmVersion]=useState('')
       const updating=useRef(false)
+      useLayoutEffect(()=>{
+        listeners.add(setPrefs)
+        const refresh=e=>{if(e.key===prefKey)setPrefs(loadPrefs())}
+        window.addEventListener?.('storage',refresh)
+        return ()=>{listeners.delete(setPrefs);window.removeEventListener?.('storage',refresh)}
+      },[])
       async function update(action) {
         if(updating.current) return
         updating.current=true
@@ -331,8 +482,8 @@ window.__ModuleLoader__.load({
         catalog.current?.abort()
       }, [])
       useLayoutEffect(() => {
-        if (undo && input.draft !== undo.next) setUndo(null)
-      }, [input.draft, undo])
+        if (undo && input?.draft !== undo.next) setUndo(null)
+      }, [input?.draft, undo])
       useLayoutEffect(() => {
         if (pending && !dialog.current.open) dialog.current.showModal()
       },[pending])
@@ -344,14 +495,23 @@ window.__ModuleLoader__.load({
       function change(part) {
         const next = { ...prefs, ...part }
         setPrefs(next)
+        for(const notify of listeners) notify(next)
         try { localStorage.setItem(prefKey, JSON.stringify(next)) }
         catch { setHint('当前环境仅本次会话生效。') }
       }
+      useLayoutEffect(()=>{if(page) settings()},[page])
+      useLayoutEffect(()=>{
+        if(!page) return
+        const c=new AbortController()
+        rpc('predict',{request:{mode:'stats',dailyLimit:prefs.dailyLimit}},c.signal)
+          .then(s=>{if(!c.signal.aborted && Number.isSafeInteger(s?.attempts))setUsage(s)}).catch(()=>{})
+        return ()=>c.abort()
+      },[page,prefs.dailyLimit])
       async function settings() {
         setConfirmVersion('')
         setNote('')
         setPending(null)
-        dialog.current.showModal()
+        if(!page) dialog.current.showModal()
         catalog.current?.abort()
         const c = catalog.current = new AbortController()
         setHint('正在读取 DSH 模型…')
@@ -443,6 +603,60 @@ window.__ModuleLoader__.load({
         const key=keyFor(flash || selection.model)
         return Object.hasOwn(models,key)?key:'local'
       }
+      const stageField=panelField('工作阶段',stages,prefs.stage,stage=>change({stage,template:''}))
+      const templateField=panelField('提示词模板',templates,prefs.template,template=>change({template,stage:library.templates.find(t=>t.id===template)?.stage || 'auto'}))
+      const routeField=panelField('优化模型',routes,prefs.route,route=>change({route}))
+      const previewField=h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.preview,onChange:e=>change({preview:e.target.checked})}),'回填前预览并编辑优化稿')
+      if(page) return h('div',{className:'gso gso-settings'},
+        h('style',null,css),
+        h('h2',null,'提示词优化'),
+        h('p',null,'Grill with Docs × OpenSpec · 更改自动保存在当前客户端。'),
+        hint && h('p',{role:'status'},hint),
+        h('section',{className:'gso-group'},
+          h('h3',null,'一键优化'),
+          h('div',{className:'gso-grid'},stageField,templateField,
+            panelField('项目范围',scopes,prefs.scope,scope=>change({scope})),routeField,
+            prefs.route!=='local' && panelField('优化思考深度',efforts,prefs.effort,effort=>change({effort})),
+            panelField('提示词长度',lengths,prefs.length,length=>change({length}))),
+          h('p',null,prefs.route==='local'?'仅在 DSH 主机使用本地模板。':(prefs.route==='flash'?'同一供应商没有 Flash 时使用会话模型。':'')+'点击优化时会把草稿交给所选模型，可能计费。'),
+          previewField,
+          h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.context,onChange:e=>change({context:e.target.checked})}),'Auto 参考当前会话和 OpenSpec 进度')),
+        h('section',{className:'gso-group'},
+          h('h3',null,'下一句预测'),
+          h('div',{className:'gso-grid'},
+            panelField('预测方式',predictionModes,prefs.prediction,prediction=>change({prediction})),
+            panelField('建议展示方式',triggers,prefs.trigger,trigger=>change({trigger})),
+            panelField('Flash 预测长度',predictionLengths,prefs.predictionLength,predictionLength=>change({predictionLength})),
+            h('label',null,'每日 Flash 预测次数上限',h('input',{type:'number',min:0,step:1,inputMode:'numeric',placeholder:'不限次数',
+              value:prefs.dailyLimit||'',onChange:e=>{
+                const n=Number(e.target.value)
+                if(!e.target.validity?.badInput && Number.isSafeInteger(n) && n>=0)change({dailyLimit:n})
+              }}))),
+          h('p',null,'留空或填 0 不限次数。按主机本次运行当天的请求数判断，重启清零。仅限制下一句预测，不影响手动优化和词典提炼。'),
+          h('p',null,!auto || !prefs.context?'当前未启用预测。请选 Auto、按阶段匹配，并勾选参考当前会话和 OpenSpec 进度。':
+            prefs.prediction==='off'?'已关闭预测。':prefs.prediction==='local'||prefs.route==='local'?'仅使用本地预测，不调用模型。选择本地模板时 Flash 设置不生效。':
+            (prefs.trigger==='tab'?'按 Tab 或点击展开时才':'新回复后自动')+'将本会话最近至多 12 条消息的原文片段、习惯类别和相关 OpenSpec 进度交给 DeepSeek 官方 Flash。关闭思考，每轮最多一次，可能计费。'),
+          h('p',null,'采纳与主动忽略只在本机按模板计分。经常忽略的方向改为按需展开。'),
+          h('button',{type:'button',onClick:()=>{
+            try {localStorage.removeItem(feedbackKey);setFeedbackNote('已清空本机采纳偏好。')}
+            catch {setFeedbackNote('当前环境无法清空，稍后重试。')}
+          }},'清空采纳偏好'),
+          feedbackNote && h('p',{role:'status'},feedbackNote),
+          usage && h('p',{className:'gso-meter'},'今日已请求 '+usage.attempts+' 次 · '+(prefs.dailyLimit?'上限 '+prefs.dailyLimit+' 次':'不限次数')+
+            (usage.input?' · '+usage.reported+' 次有读数 · 输入 '+usage.input+' tokens · 缓存命中 '+(100*usage.hit/usage.input).toFixed(1)+'% · 输出 '+usage.output+' tokens':' · 暂无缓存读数'))),
+        h(Dictionary,{rpc,templates,models,preferred:historyModel()}),
+        h('section',{className:'gso-updates'},
+            h('strong',null,'关于与更新 · v'+version),
+            release.available && h('strong',null,' → v'+release.latest),
+            h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.autoCheck,onChange:e=>change({autoCheck:e.target.checked})}),'每天自动检查 GitHub 更新'),
+            h('p',{role:'status'},operation==='install'?'正在校验并安装，请勿退出 DSH。':operation?'检查中…':notice || '仅检查版本，不自动安装。'),
+            h('button',{type:'button',disabled:!!operation,onClick:()=>update('check')},'检查更新'),
+            release.available && !confirmVersion && h('button',{type:'button',className:'gso-done',disabled:!!operation,onClick:()=>setConfirmVersion(release.latest)},'立即更新'),
+            h('a',{href:releasePage+(release.latest?'/tag/v'+release.latest:''),target:'_blank',rel:'noreferrer'},'更新日志'),
+            confirmVersion && h('div',null,
+              h('p',null,'将从 GitHub 下载 v'+confirmVersion+' 并替换当前 DSH 配置中的插件。请先保存工作，安装后可能需要重启。'),
+              h('button',{type:'button',onClick:()=>setConfirmVersion('')},'取消'),
+              h('button',{type:'button',className:'gso-done',onClick:()=>update('install')},'确认安装'))))
       return h('div',{className:'gso'},
         h('style',null,css),
         h('button',{className:'gso-opt',type:'button','aria-label':title,disabled:locked && !busy,
@@ -469,50 +683,38 @@ window.__ModuleLoader__.load({
             pending.choices.map((item,i)=>h('button',{type:'button',key:i,className:'gso-choice',
               onClick:()=>review(pending.before,item)},h('strong',null,item.label),h('small',null,item.title+' · '+(item.status || item.reason))))) :
           h('div',null,
-          panelField('工作阶段',stages,prefs.stage,stage=>change({stage,template:''})),
-          panelField('提示词模板',templates,prefs.template,template=>change({template,stage:library.templates.find(t=>t.id===template)?.stage || 'auto'})),
-          panelField('项目范围',scopes,prefs.scope,scope=>change({scope})),
-          panelField('优化模型',routes,prefs.route,route=>change({route})),
-          prefs.route==='flash' && h('p',null,'优先使用当前供应商的 DeepSeek Flash。没有 Flash 时使用会话模型，不影响主对话。'),
-          prefs.route!=='local' && panelField('优化思考深度',efforts,prefs.effort,effort=>change({effort})),
-          panelField('提示词长度',lengths,prefs.length,length=>change({length})),
-          h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.preview,onChange:e=>change({preview:e.target.checked})}),'回填前预览并编辑优化稿'),
-          auto && h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.context,onChange:e=>change({context:e.target.checked})}),'参考当前会话和 OpenSpec 进度'),
-          auto && prefs.context && h('p',null,'点击优化时在主机分析近期消息和任务。只向优化模型提供分类线索及进度计数，不附带历史或文件原文。'),
+          stageField,templateField,routeField,previewField,
           hint && h('p',{role:'status'},hint),
-          h('p',null,prefs.route==='local'?'仅在 DSH 主机套用模板，不请求模型。':'当前草稿会发给所选模型，可能产生费用。'),
-          h(Dictionary,{rpc,templates,models,preferred:historyModel()}),
-          h('section',{className:'gso-updates'},
-            h('strong',null,'关于与更新 · v'+version),
-            release.available && h('strong',null,' → v'+release.latest),
-            h('label',{className:'gso-switch'},h('input',{type:'checkbox',checked:prefs.autoCheck,onChange:e=>change({autoCheck:e.target.checked})}),'每天自动检查 GitHub 更新'),
-            h('p',{role:'status'},operation==='install'?'正在校验并安装，请勿退出 DSH。':operation?'检查中…':notice || '仅检查版本，不自动安装。'),
-            h('button',{type:'button',disabled:!!operation,onClick:()=>update('check')},'检查更新'),
-            release.available && !confirmVersion && h('button',{type:'button',className:'gso-done',disabled:!!operation,onClick:()=>setConfirmVersion(release.latest)},'立即更新'),
-            h('a',{href:releasePage+(release.latest?'/tag/v'+release.latest:''),target:'_blank',rel:'noreferrer'},'更新日志'),
-            confirmVersion && h('div',null,
-              h('p',null,'将从 GitHub 下载 v'+confirmVersion+' 并替换当前 DSH 配置中的插件。请先保存工作，安装后可能需要重启。'),
-              h('button',{type:'button',onClick:()=>setConfirmVersion('')},'取消'),
-              h('button',{type:'button',className:'gso-done',onClick:()=>update('install')},'确认安装'))),
+          h('p',null,'完整配置请前往 DSH 设置 → 提示词优化。'),
           h('button',{type:'button',className:'gso-done',onClick:()=>dialog.current.close()},'完成'))))
     }
-    function Entry(props) { return h(Optimizer, {...props, key:props.sessionId}) }
+    function Entry(props) { return h(Optimizer, {...props,input:props.useInput(s=>s),key:props.sessionId}) }
+    function SettingsPage({rpc}) { return h(Optimizer,{rpc,page:true}) }
+    function Suggestion(props) { return h(Prediction,{...props,key:props.sessionId}) }
     return {
-      inject:['slots','connection','modelDirectories'],
+      inject:['slots','connection','modelDirectories','shortcuts'],
       apply(ctx) {
-        const slot = 'conversation.input.right'
-        ctx.slots.inject(slot, () => ctx.slots.register({
-          name:slot, id:'grill-openspec',
+        async function rpc(method,args,signal) {
+          const r=await ctx.connection.rpc.call('/api','grillSpec/'+method,{args},signal)
+          if(!r.ok) throw new Error('RPC failed')
+          return r.value
+        }
+        ctx.slots.inject('settings.section',()=>ctx.slots.register({
+          name:'settings.section',id:'dsh-grill-openspec',order:65,label:()=>'提示词优化',inject:()=>({rpc})
+        },SettingsPage))
+        function register(slot,id,component) {
+          ctx.slots.inject(slot, () => ctx.slots.register({
+          name:slot, id,
           inject: sessionId => ({
             sessionId,
+            shortcuts:ctx.shortcuts,
             sessionModel: () => ctx.modelDirectories.directoryFor(sessionId).store.getSnapshot().current,
-            rpc: async (method,args,signal) => {
-              const r = await ctx.connection.rpc.call('/api','grillSpec/'+method,{args},signal)
-              if (!r.ok) throw new Error('RPC failed')
-              return r.value
-            }
+            rpc
           })
-        },Entry))
+          },component))
+        }
+        register('conversation.input.dock','grill-openspec-predict',Suggestion)
+        register('conversation.input.right','grill-openspec',Entry)
       }
     }
   }

@@ -16,7 +16,7 @@ writeFileSync(join(sample,'rollout-fixture.jsonl'),[
   {type:'session_meta',payload:{source:'cli'}},
   {type:'response_item',payload:{type:'message',role:'user',content:[{type:'input_text',text:'我希望示例不要回传正文'}]}}
 ].map(v=>JSON.stringify(v)).join('\n'))
-for (const name of ['grill-with-docs','grilling','domain-modeling']) {
+for (const name of ['grill-with-docs','grilling','domain-modeling','openspec-apply-change']) {
   const dir=join(home,'skills',name)
   mkdirSync(dir,{recursive:true})
   writeFileSync(join(dir,'SKILL.md'),'---\nname: '+name+'\ndescription: Interview fixture\n---\nTest only.\n')
@@ -42,7 +42,9 @@ const fixture=`
       stream:async function*(options){
         const multi=options.messages[0].content[0].text.includes('优化列表查询')
         const history=options.messages[0].content[0].text.startsWith('[{"phrase":')
-        const text=history ? (options.reasoningEffort==='max'&&!JSON.stringify(options).includes('示例不要回传正文')?'["P02"]':'[]') :
+        const prediction=options.messages[0].content[0].text.startsWith('["user","继续开发"]')
+        const text=prediction ? (options.reasoningEffort==='off' && options.maxTokens===64 && options.messages[0].content[0].text.includes('2.1 后端加查询接口')?'先核对查询接口的验收条件。':'NONE') :
+          history ? (options.reasoningEffort==='max'&&!JSON.stringify(options).includes('示例不要回传正文')?'["P02"]':'[]') :
           JSON.stringify({id:'P24',scope:'back',confidence:'high',brief:multi?['优化列表查询。','补充性能测试。']:'fixture-effort-'+options.reasoningEffort})
         yield {type:'block-start',index:0,blockType:'text'}
         yield {type:'text-delta',index:0,text}
@@ -53,6 +55,15 @@ const fixture=`
   })
 `
 writeFileSync(entry,readFileSync(entry,'utf8').replace('export function apply(ctx) {','export function apply(ctx) {'+fixture))
+// Emulate a completed reply in the disposable copy without submitting a chat turn.
+const predictionFile=join(root,'prediction.js')
+writeFileSync(predictionFile,readFileSync(predictionFile,'utf8')
+  .replace("const provider='deepseek-official'","const provider='grill-fixture'")
+  .replace('const {history=[],changes=[]}=context',`
+      const {history=[],changes=[]}=context
+      if((mode==='flash'||mode==='hint') && changes[0]?.id==='sample-change')
+        history.push({text:'第一项已完成',user:false,offset:1},{text:'继续开发',user:true,offset:0})
+  `))
 writeFileSync(join(web,'package.json'),JSON.stringify({
   name:'dsh-profile-web',private:true,dependencies:{[pkg.name]:'file:./node_modules/'+pkg.name},
   dsh:{profile:{bundles:['@deepseek-ai/dsh-base','@deepseek-ai/dsh-web-app',pkg.name]}}
@@ -101,6 +112,19 @@ try {
   const {sessionId}=await rpc('session/create',{request:{workspaceId:workspace.workspaceId}})
   const auto={...request,stage:'auto',scope:'auto',draft:'继续开发',sessionId}
   const catalog=await rpc('catalog',{})
+  assert.deepEqual(await rpc('predict',{request:{mode:'local',sessionId}}),{})
+  assert.deepEqual(await rpc('predict',{request:{mode:'flash',sessionId:'missing-session'}}),{})
+  const hint=await rpc('predict',{request:{mode:'hint',sessionId}})
+  assert.equal(hint.stage,'按规格实施')
+  assert.equal(hint.skill,'openspec-apply-change')
+  assert.equal((await rpc('predict',{request:{mode:'stats'}})).attempts,0)
+  const predict=()=>rpc('predict',{request:{mode:'flash',sessionId}})
+  const suggested=await predict()
+  assert.equal(suggested.source,'flash')
+  assert.equal(suggested.text,'先核对查询接口的验收条件。')
+  assert.deepEqual(await predict(),suggested)
+  assert.equal((await rpc('predict',{request:{mode:'stats'}})).attempts,1)
+  console.log('DSH Web: prediction RPC, Flash controls, project context and deduplication OK')
   assert.deepEqual(catalog.templates.filter(t=>['P38','P39'].includes(t.id)).map(t=>t.title),['多轮对话设计','共享数据与个人状态'])
   const multi=await rpc('optimize',{request:{...auto,draft:'优化列表查询，补充性能测试',provider:'grill-fixture',model:'deepseek-flash',preferFlash:false,length:'standard',effort:'fast'}})
   assert.equal(multi.model,'deepseek-flash')

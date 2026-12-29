@@ -1,17 +1,18 @@
 import { compose, instructions, valid, taskParts, numbered } from './prompt.js'
-import { contextFor } from './context.js'
+import { contextFor, workspaceRoot } from './context.js'
 import { plan, refine, modelGuide, skipInterview } from './routing.js'
 import { options, labels, templates } from './templates.js'
 import { readFileSync } from 'node:fs'
 import { updater } from './updates.js'
 import { dictionary } from './personal.js'
 import { changedIntent, intentOf, cleanSpeech } from './intent.js'
+import { predictor } from './prediction.js'
 
 export const name = 'dsh-grill-openspec'
 export const inject = ['typert', 'llm', 'workspaceRegistry', 'sessions', 'profileContext', 'pluginManager']
 const key = 'grillSpec'
 const codec = { mode: 'src-json' }
-const invocations = ['catalog', 'optimize', 'updates','personal'].map(method => ({
+const invocations = ['catalog', 'optimize', 'updates','personal','predict'].map(method => ({
   id: name + '#' + method, service: key, namespace: key, method,
   invocation: { kind: 'direct' }, result: codec, cancellation: { parameter: 'signal' },
   parameters: method === 'catalog' ? [] : [{ name: 'request', wire: 'request', source: 'json', codec }]
@@ -146,13 +147,18 @@ export async function generate(llm, request, signal, context={}) {
   return render(refine(request,route,value),value.brief.trim())
 }
 
-export async function attachInterview(result,host,invocation,request,signal) {
-  const interviews=(result.choices || [result]).filter(c=>c.id==='P02' && !c.readOnly)
-  if (!interviews.length || (request.stage==='auto' && !request.template && intentOf(request.draft)) ||
-      skipInterview(request.draft) || /(?:^|\s)\/grill-(?:openspec|with-docs)(?=\s|$)/.test(request.draft)) return result
-  let skill='grill-openspec'
+const skillNames={
+  P02:['grill-with-docs'], P03:['openspec-explore'], P05:['openspec-propose','openspec-new-change'],
+  P06:['openspec-continue-change'], P08:['openspec-continue-change'], P18:['openspec-explore'],
+  P27:['openspec-apply-change'], P31:['openspec-verify-change'], P33:['openspec-verify-change'],
+  P34:['openspec-explore'], P42:['openspec-explore']
+}
+
+export async function recommendedSkill(id,host,invocation,request,signal) {
+  if(!skillNames[id] || invocation?.peer?.principal?.kind!=='owner') return
+  let skill=id==='P02'?'grill-openspec':undefined
   if (host?.skills && invocation?.peer?.principal?.kind==='owner' && request.sessionId && request.context!==false) {
-    const cwd=host.workspaceRegistry?.list().find(w=>w.sessionIds.includes(request.sessionId))?.path
+    const cwd=workspaceRoot(host,request.sessionId)
     if (cwd) {
       const limit=AbortSignal.any([signal,AbortSignal.timeout(500)])
       try {
@@ -163,11 +169,20 @@ export async function attachInterview(result,host,invocation,request,signal) {
         const entries=await Promise.race([list,
           new Promise(resolve=>limit.addEventListener('abort',()=>resolve([]),{once:true}))])
         const can=(name,key)=>entries.some(s=>s.name===name && s.invocation?.[key])
+        if(id!=='P02') return skillNames[id].find(name=>can(name,'userInvocable'))
         if (can('grill-with-docs','userInvocable') && ['grilling','domain-modeling'].every(n=>can(n,'modelInvocable')))
           skill='grill-with-docs'
       } catch { /* The bundled interview has no external dependencies. */ }
     }
   }
+  return skill
+}
+
+export async function attachInterview(result,host,invocation,request,signal) {
+  const interviews=(result.choices || [result]).filter(c=>c.id==='P02' && !c.readOnly)
+  if (!interviews.length || (request.stage==='auto' && !request.template && intentOf(request.draft)) ||
+      skipInterview(request.draft) || /(?:^|\s)\/grill-(?:openspec|with-docs)(?=\s|$)/.test(request.draft)) return result
+  const skill=await recommendedSkill('P02',host,invocation,request,signal) || 'grill-openspec'
   for (const choice of interviews) {
     choice.text+='\n\n/'+skill+'\n本轮仅访谈，每次只问一个关键问题。未获授权不写文件。'
     choice.reason+=' · 发送时加载 /'+skill
@@ -179,12 +194,15 @@ export function createService(llm, timeout = 90000, host, skillHost=()=>host) {
   const updates=updater(host)
   const closing = new AbortController()
   const personal=dictionary(host,closing.signal,undefined,undefined,llm)
+  const predict=predictor(host,llm,personal,closing.signal,
+    (id,invocation,request,signal)=>recommendedSkill(id,skillHost(),invocation,request,signal))
   let running = 0
   const service = {
     ctx: host,
     [Symbol.for('cordis.tracker')]: {property:'ctx',associate:key},
     async updates(request) {return updates(this.ctx?.invocation,request)},
     async personal(request) {return personal.request(this.ctx?.invocation,request)},
+    async predict(request,caller) {return predict(this.ctx?.invocation,request,caller)},
     async catalog() {
       const groups = await Promise.all(llm.listProviders().map(async p => {
         try {

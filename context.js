@@ -60,24 +60,42 @@ export async function progress(root, signal) {
   return rows
 }
 
-export async function messages(session) {
+export async function messages(session, requireReply=false) {
   if (!session || !Number.isSafeInteger(session.seq)) return []
   const start=Math.max(0,session.seq-96,session.inheritedEventCount || 0)
   const events=await (session.readEvents || session.snapshotEvents).call(session,start,session.seq)
   const texts=[]
-  for (let i=events.length-1; i>=0 && texts.length<6; i--) {
+  for (let i=events.length-1; i>=0 && texts.length<(requireReply?12:6); i--) {
     const {type,data}=events[i]
+    if(requireReply && !texts.length && type==='assistant/message' && data.interrupted) return []
     const user=type==='user/message' && data.source?.kind==='user'
     const assistant=type==='assistant/message' && !data.interrupted
     if (!user && !assistant) continue
     const blocks=(user ? data : data.message)?.content
+    if(requireReply && !texts.length && (user || !Array.isArray(blocks) || blocks.some(b=>b.type==='tool-call'))) return []
+    if(requireReply && assistant && blocks?.some?.(b=>b.type==='tool-call')) continue
     if (!Array.isArray(blocks)) continue
-    let text=blocks.filter(b=>b.type==='text').slice(0,4).map(b=>b.text.slice(0,1000)).join(' ').slice(0,1000)
+    let text=blocks.filter(b=>b.type==='text').slice(0,4).map(b=>requireReply?b.text:b.text.slice(0,1000)).join(' ')
+    if(!requireReply) text=text.slice(0,1000)
     // Ignore boilerplate from previously optimized prompts.
     text=text.split(/\n项目上下文/)[0]
-    if (text.trim()) texts.push({user,text})
+    if(requireReply && !texts.length && !text.trim()) return []
+    if(requireReply && text.length>1000) text=text.slice(0,599)+'…'+text.slice(-400)
+    if (text.trim()) texts.push(requireReply ? {user,text,offset:start+i} : {user,text})
   }
   return texts
+}
+
+export function workspaceRoot(ctx,id) {
+  const registry=ctx.workspaceRegistry
+  const workspace=registry?.list().find(w=>w.sessionIds.includes(id))
+  if(!workspace) return
+  try {
+    const root=workspace.path ?? registry.environments?.mainDirectory(workspace.defaultEnvironmentId)
+    const session=ctx.sessions?.get(id)
+    if(session && (session.id!==id || session.header.cwd!==root)) return
+    if(typeof root==='string' && root) return root
+  } catch { /* Environment may have been removed. */ }
 }
 
 // Only the authenticated owner may use host-local context. Never resolve a path from the RPC payload.
@@ -85,12 +103,11 @@ export async function contextFor(ctx, invocation, request, signal) {
   const id=request.sessionId
   if (invocation?.peer?.principal?.kind!=='owner' || typeof id!=='string' || !id || id.length>128 ||
       request.context===false || request.stage!=='auto' || request.template) return {}
-  const workspace=ctx.workspaceRegistry.list().find(w=>w.sessionIds.includes(id))
-  if (!workspace) return {}
+  const root=workspaceRoot(ctx,id)
+  if (!root) return {}
   const session=ctx.sessions.get(id)
-  if (session && (session.id!==id || session.header.cwd!==workspace.path)) return {}
   const [history,changes]=await Promise.all([
-    messages(session).catch(()=>[]),progress(workspace.path,signal).catch(()=>[])
+    messages(session,request.requireReply===true).catch(()=>[]),progress(root,signal).catch(()=>[])
   ])
   signal.throwIfAborted()
   return {history,changes}

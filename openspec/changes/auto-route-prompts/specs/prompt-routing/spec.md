@@ -23,11 +23,15 @@ P38 和 P39 SHALL 保留编号，分别用于通用多轮对话设计与共享�
 - **THEN** 模型和进度不得替换指定值
 
 ### Requirement: Session scoped signals
-插件 SHALL 只在用户触发时从当前会话和注册工作区提取上下文，不向优化模型暴露历史及项目原文。
+插件 SHALL 只在用户触发优化或已启用下一句预测时从当前会话和注册工作区提取上下文。点击优化时不向优化模型暴露历史及项目原文。另行启用的 DeepSeek 预测遵循 prompt-prediction 的原文与用量限制。
 
 #### Scenario: Continue
 - **WHEN** 输入继续开发且当前变更尚有实施任务
 - **THEN** 草稿引用实际变更与下一项，并在全部勾选后优先只读验收
+
+#### Scenario: Environment-backed workspace
+- **WHEN** DSH 使用默认环境标识代替工作区路径
+- **THEN** 从注册表解析默认环境主目录，校验会话工作目录一致后再用于进度读取和访谈技能选择
 
 #### Scenario: Uncertain result
 - **WHEN** 无法判定应继续的变更或模板

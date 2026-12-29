@@ -97,6 +97,11 @@ test('仅检查未归档变更和真实任务，忽略示例、链接请求及�
   assert.deepEqual(await contextFor(ctx,{},auto,signal),{})
   const data=await contextFor(ctx,owner,{...auto,path:'/ignore'},signal)
   assert.deepEqual(data.changes.map(c=>c.id),['current'])
+  const env={workspaceRegistry:{list:()=>[{sessionIds:['s'],defaultEnvironmentId:'main'}],
+    environments:{mainDirectory:id=>id==='main'?root:undefined}},sessions:{get:()=>({id:'s',header:{cwd:root}})}}
+  assert.deepEqual((await contextFor(env,owner,auto,signal)).changes,data.changes)
+  env.sessions.get=()=>({id:'s',header:{cwd:'/other'}})
+  assert.deepEqual(await contextFor(env,owner,auto,signal),{})
   const answer=await createService({},5000,{...ctx,invocation:owner}).service.optimize(auto)
   assert.equal(answer.scope,'front')
   assert.match(answer.text,/current · 1\/2 · 下一项 1.2/)

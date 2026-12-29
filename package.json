@@ -1,6 +1,6 @@
 {
   "name": "dsh-grill-openspec",
-  "version": "1.8.1",
+  "version": "1.9.0",
   "description": "在 DSH 对话框优化开发提示词 · Grill with Docs × OpenSpec",
   "license": "MIT",
   "type": "module",
@@ -28,6 +28,7 @@
     "routing.js",
     "prompt.js",
     "intent.js",
+    "prediction.js",
     "client.js",
     "cordis.patch.yml",
     "icon.svg",
@@ -38,7 +39,7 @@
   ],
   "icon": "./icon.svg",
   "engines": {
-    "dsh": ">=0.2.1-rc.3 <0.2.2 || >=0.3.0-rc.4 <0.4.0"
+    "dsh": ">=0.2.1-rc.3 <0.2.2 || >=0.3.0-rc.4 <0.4.0 || >=0.4.0-rc.1 <0.5.0"
   },
   "dsh": {
     "bundle": {

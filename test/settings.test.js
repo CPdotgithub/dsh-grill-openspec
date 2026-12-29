@@ -22,8 +22,8 @@ test('设置界面默认不扫描，选定来源后预览、校正、保存和�
   }
   vm.runInNewContext(readFileSync(new URL('../client.js',import.meta.url),'utf8'),
     {window:{__ModuleLoader__:{load(v){loader=v}}},AbortController,crypto,TextEncoder,TextDecoder,atob,btoa})
-  loader.factory(()=>react).apply({slots:{inject:(s,f)=>f(),register:(s,c)=>{entry=c}}})
-  entry({useInput:()=>({draft:''})})
+  loader.factory(()=>react).apply({slots:{inject:(s,f)=>f(),register:(s,c)=>{if(s.name==='settings.section'){assert.equal(s.label(),'提示词优化');entry=c}}}})
+  entry({})
   state.length=0
   const rpc=async(method,{request})=>{
     assert.equal(method,'personal')

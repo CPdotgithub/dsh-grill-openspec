@@ -100,7 +100,7 @@ test('Host 注册可手动使用的技能及对应 RPC',()=>{
   apply(ctx)
   assert.equal(skill.name,'grill-openspec')
   assert.ok(skill.content.startsWith('# ') && skill.content.includes('ADR'))
-  assert.deepEqual(api.invocations.map(v=>v.namespace+'/'+v.method),['grillSpec/catalog','grillSpec/optimize','grillSpec/updates','grillSpec/personal'])
+  assert.deepEqual(api.invocations.map(v=>v.namespace+'/'+v.method),['grillSpec/catalog','grillSpec/optimize','grillSpec/updates','grillSpec/personal','grillSpec/predict'])
 })
 test('客户端注册带 id 的会话工具栏，透传模型和 abort signal',async()=>{
   let loader,slot
@@ -201,10 +201,12 @@ test('默认和从 1.0 升级都启用 Auto，保留模型及用户新设置',()
     entry({useInput:()=>({draft:''})})
     return JSON.parse(JSON.stringify(first))
   }
-  const base={stage:'auto',scope:'auto',context:true,route:'flash',template:'',effort:'fast',length:'standard',autoCheck:true,preview:false}
+  const base={stage:'auto',scope:'auto',context:true,prediction:'local',trigger:'tab',predictionLength:'standard',dailyLimit:0,route:'flash',template:'',effort:'fast',length:'standard',autoCheck:true,preview:false}
   assert.deepEqual(prefs({}),base)
   assert.deepEqual(prefs({1:{route:'local',stage:'fix',scope:'back'}}),{...base,route:'local'})
   assert.deepEqual(prefs({2:{route:'session'}}),{...base,route:'session'})
+  assert.deepEqual(prefs({2:{predictionLength:'auto',dailyLimit:15}}),{...base,predictionLength:'auto',dailyLimit:15})
+  assert.deepEqual(prefs({2:{predictionLength:'bad',dailyLimit:-5}}),base)
   const manual={...base,stage:'fix',template:'P30',context:false}
   assert.deepEqual(prefs({2:manual}),manual)
 })
